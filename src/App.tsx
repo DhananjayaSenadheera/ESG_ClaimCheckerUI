@@ -7,6 +7,7 @@ import { Companies } from './pages/Companies'
 import { CompanyPage } from './pages/CompanyPage'
 import { Home } from './pages/Home'
 import { Placeholder } from './pages/Placeholder'
+import { RuleSets } from './pages/RuleSets'
 import { SignIn } from './pages/SignIn'
 
 export default function App() {
@@ -17,7 +18,8 @@ export default function App() {
       <Route path="/" element={<RequireSession><Shell title="Home"><Home /></Shell></RequireSession>} />
       <Route path="/companies" element={<RequireSession><Shell title="Companies"><Companies /></Shell></RequireSession>} />
       <Route path="/companies/:id" element={<RequireSession><Shell title="Company"><CompanyPage /></Shell></RequireSession>} />
-      {NAV.filter((n) => n.to !== '/' && n.to !== '/companies').map((n) => (
+      <Route path="/rules" element={<RequireSession><Shell title="Rule sets"><RuleSets /></Shell></RequireSession>} />
+      {NAV.filter((n) => !['/', '/companies', '/rules'].includes(n.to)).map((n) => (
         <Route key={n.to} path={n.to} element={<RequireSession><Shell title={n.label}><Placeholder title={n.label} /></Shell></RequireSession>} />
       ))}
       <Route path="*" element={<RequireSession><Shell title="Not found"><Placeholder title="Page not found" /></Shell></RequireSession>} />
