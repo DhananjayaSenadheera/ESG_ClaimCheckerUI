@@ -3,6 +3,7 @@ import { useLoad } from '../api/companies'
 import { importSbti, type SbtiSnapshot } from '../api/evidence'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
+import { FilePicker } from '../components/FilePicker'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—')
 
@@ -44,10 +45,9 @@ export function Evidence() {
       )}
       {admin && (
         <section className="card inline-form" aria-label="Update the SBTi data">
+          <h2 className="card-title">Update the SBTi data</h2>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void run()}>{busy ? 'Working…' : 'Fetch the latest SBTi file'}</button>
-          <label className="field grow">Or upload the SBTi “data by company” file (.xlsx)
-            <input ref={fileInput} type="file" accept=".xlsx" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(f) }} disabled={busy} />
-          </label>
+          <FilePicker ref={fileInput} label="Or upload the SBTi “data by company” file (.xlsx)" accept=".xlsx" onPick={(f) => { if (f) void run(f) }} disabled={busy} button="Choose .xlsx" />
           {latest === null && <p className="form-hint full">No SBTi data yet. Fetch it once, then match each company on its page.</p>}
           {error && <p className="form-error full" role="alert">{error}</p>}
           {notice && <p className="form-notice full" role="status">{notice}</p>}
