@@ -7,11 +7,14 @@ import '@fontsource/geist-sans/600.css'
 import '@fontsource/geist-mono/400.css'
 import './styles.css'
 import App from './App.tsx'
+import { SessionProvider } from './auth/SessionProvider'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <SessionProvider>
+        <App />
+      </SessionProvider>
     </BrowserRouter>
   </StrictMode>,
 )

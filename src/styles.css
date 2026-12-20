@@ -70,3 +70,24 @@ button { font: inherit; }
 .status.down .dot { background: var(--bad); }
 
 .empty { border: 1px dashed var(--border); border-radius: 12px; padding: 32px; color: var(--text-muted); text-align: center; }
+
+.side-user { margin-top: auto; border-top: 1px solid var(--sidebar-border); padding: 12px 10px 0; font-size: 12px; }
+.side-user-email { color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-user-role { color: var(--sidebar-muted); margin: 2px 0 8px; }
+.side-signout { background: none; border: 1px solid var(--sidebar-border); color: var(--sidebar-text); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.side-signout:hover { background: #1f1f23; }
+
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--page-bg); }
+.auth-card { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.auth-card.wide { max-width: 520px; }
+.auth-title { font-family: var(--font-display); font-weight: 400; font-size: 26px; margin: 0; }
+.auth-step { font-size: 14px; font-weight: 600; margin: 8px 0 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+.field input { font: inherit; font-weight: 400; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; background: var(--surface); color: var(--text); }
+.field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.form-error { color: var(--bad); margin: 0; }
+.form-notice { color: var(--ok); margin: 0; }
+.form-hint { color: var(--text-muted); margin: 0; font-size: 13px; }
+.totp { display: flex; gap: 16px; align-items: center; }
+.qr-placeholder { width: 192px; height: 192px; border: 1px dashed var(--border); border-radius: 8px; }
+.totp-key { font-family: var(--font-mono); font-size: 13px; background: var(--page-bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; display: inline-block; word-break: break-all; }
