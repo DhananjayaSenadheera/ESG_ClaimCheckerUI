@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { FINISHED, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView } from '../api/checks'
 import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
+import { CheckResults } from './CheckResults'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
 
@@ -52,7 +53,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
 
       <section className="card" aria-label="Progress">
         <div className="card-head"><span>Progress</span><span className="status" role="status">{failed ? 'Failed' : STEPS[Math.max(current, 0)]?.label ?? state}</span></div>
-        <ol className="steps">
+        {state !== 'ReadyForSignOff' && <ol className="steps">
           {STEPS.map((s, i) => {
             const status = failed ? (i < current ? 'done' : 'todo') : i < current || state === 'ReadyForSignOff' ? 'done' : i === current ? 'now' : 'todo'
             return (
@@ -62,7 +63,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
               </li>
             )
           })}
-        </ol>
+        </ol>}
       </section>
 
       {failed && (
@@ -86,13 +87,14 @@ function Summary({ check }: { check: CheckView }) {
       <h2 className="section-title">{check.claims.length} claims</h2>
       <ul className="tally" aria-label="Verdicts">
         {VERDICTS.map((v) => (
-          <li key={v.verdict} className={`tally-item v-${v.verdict}`}>
+          <li key={v.verdict} className={`tally-item v-${v.verdict}${check.claims.some((c) => c.verdict === v.verdict) ? '' : ' zero'}`}>
             <span className="tally-n">{check.claims.filter((c) => c.verdict === v.verdict).length}</span>
             <span>{v.label}</span>
           </li>
         ))}
       </ul>
-      <p className="form-hint">Sealed as <span className="hash" title={check.replayHash ?? ''}>{check.replayHash?.slice(0, 12)}</span>. Every claim with its evidence and rules comes on the results screen next.</p>
+      <p className="form-hint">Sealed as <span className="hash" title={check.replayHash ?? ''}>{check.replayHash?.slice(0, 12)}</span>. Open a claim to see its quote, evidence and rule tests.</p>
+      <CheckResults check={check} />
     </>
   )
 }
