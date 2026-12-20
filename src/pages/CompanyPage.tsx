@@ -27,7 +27,6 @@ export function CompanyPage() {
       <h1 className="title">{c.name}</h1>
       <p className="lead">{[c.sector, c.country, c.registryNumber && `Registry ${c.registryNumber}`].filter(Boolean).join(' · ') || 'No details yet.'}</p>
       {editor && <UploadReport companyId={c.id} onUploaded={reload} />}
-      <hr className="divider" />
       <h2 className="section-title">Reports</h2>
       {c.reports.length === 0 ? (
         <div className="empty">No reports yet.{editor ? ' Upload the first one above.' : ''}</div>
@@ -41,7 +40,6 @@ export function CompanyPage() {
           { key: 'check', header: 'Check', cell: (r) => <ReportCheck reportId={r.id} editor={editor} /> },
         ]} />
       )}
-      <hr className="divider" />
       <CompanySbti companyId={c.id} editor={editor} />
     </>
   )
