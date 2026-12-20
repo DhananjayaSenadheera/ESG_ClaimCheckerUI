@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Select } from './Select'
 
 /** One column of a {@link DataTable}. */
 export type Column<T> = {
@@ -119,10 +120,9 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
                         onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))} />
                     )}
                     {c.filter === 'select' && (
-                      <select aria-label={`Filter ${c.header}`} value={filters[c.key] ?? ''} onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}>
-                        <option value="">All</option>
-                        {(options[c.key] ?? []).map((o) => <option key={o} value={o}>{c.optionLabel ? c.optionLabel(o) : o}</option>)}
-                      </select>
+                      <Select size="sm" ariaLabel={`Filter ${c.header}`} value={filters[c.key] ?? ''}
+                        onChange={(v) => setFilters((f) => ({ ...f, [c.key]: v }))}
+                        options={[{ value: '', label: 'All' }, ...(options[c.key] ?? []).map((o) => ({ value: o, label: c.optionLabel ? c.optionLabel(o) : o }))]} />
                     )}
                   </th>
                 ))}

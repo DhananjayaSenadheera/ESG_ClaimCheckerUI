@@ -61,11 +61,12 @@ describe('shell (signed in)', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('lets analysts go to upload, and keeps later steps disabled', async () => {
+  it('lets analysts go to upload and start a check, and keeps sign-off disabled until it exists', async () => {
     fakeApi(signedIn)
     renderAt('/')
     expect(await screen.findByRole('link', { name: 'Upload report' })).toHaveAttribute('href', '/companies')
-    expect(screen.getByRole('button', { name: 'Start check' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Start check' })).toHaveAttribute('href', '/checks')
+    expect(screen.getByRole('button', { name: 'Open sign-off' })).toBeDisabled()
   })
 
   it('keeps upload disabled for viewers', async () => {
