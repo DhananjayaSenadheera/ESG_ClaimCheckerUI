@@ -2,6 +2,7 @@ import { DataTable } from '../components/DataTable'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { stateLabel, startCheck, type CheckView } from '../api/checks'
+import { CompanySbti } from './CompanySbti'
 import { api } from '../api/client'
 import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
 import { useSession } from '../auth/session'
@@ -39,6 +40,7 @@ export function CompanyPage() {
           { key: 'check', header: 'Check', cell: (r) => <ReportCheck reportId={r.id} editor={editor} /> },
         ]} />
       )}
+      <CompanySbti companyId={c.id} editor={editor} />
     </>
   )
 }

@@ -5,7 +5,7 @@ export type ClaimResult = {
   page: number; quote: string; claim: string; claimType: string; factLabel: string; verdict: string; reason: string
   /** Claude's plain-words summary, checked by code. Null until written, or when it did not pass the checks. */
   explanation: string | null
-  evidence: { page: number; quote: string; relation: string; reason: string }[]
+  evidence: { page: number | null; quote: string; relation: string; reason: string; source: string }[]
   rules: { ruleCode: string; outcome: string; reason: string }[]
 }
 

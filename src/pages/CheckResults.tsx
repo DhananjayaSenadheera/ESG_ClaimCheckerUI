@@ -4,6 +4,7 @@ import { DataTable } from '../components/DataTable'
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 
 const RELATION: Record<string, string> = { Supports: 'Supports', Contradicts: 'Contradicts', Partial: 'Partly' }
+const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', Report: 'Report' }
 const OUTCOME: Record<string, string> = { Met: 'Met', Failed: 'Failed', NotTestable: 'Not testable' }
 /** Failed rules first, then the ones that could not be tested. */
 const ORDER = ['Failed', 'NotTestable', 'Met']
@@ -72,7 +73,11 @@ function ClaimDetail({ claim, reportId }: { claim: ClaimResult; reportId: string
               <span className={`pill r-${e.relation}`}>{RELATION[e.relation] ?? e.relation}</span>
               <div>
                 <p className="evidence-quote">“{e.quote}”</p>
-                <p className="form-hint">{e.reason} <a className="link" href={pdfPage(reportId, e.page)} target="_blank" rel="noopener">Page {e.page}</a></p>
+                <p className="form-hint">{e.reason}{' '}
+                  {e.page !== null
+                    ? <a className="link" href={pdfPage(reportId, e.page)} target="_blank" rel="noopener">Page {e.page}</a>
+                    : <span className="source-tag">{SOURCE[e.source] ?? e.source}</span>}
+                </p>
               </div>
             </li>
           ))}

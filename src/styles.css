@@ -181,3 +181,12 @@ th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .claim-text { display: block; font-weight: 500; }
 .claim-explain { display: block; color: var(--text-muted); margin-top: 3px; }
 .explain-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 6px; }
+
+.pill.tone-ok { background: #e7f3ec; color: var(--ok); }
+.pill.tone-warn { background: #fbf1dc; color: var(--warn); }
+.pill.tone-bad { background: #fbe9e7; color: var(--bad); }
+.sbti-card { display: flex; gap: 28px; align-items: center; padding: 14px 18px; flex-wrap: wrap; }
+.sbti-card > div { display: flex; flex-direction: column; gap: 3px; }
+.sbti-card .btn { margin-left: auto; }
+.notice-warn { border-color: var(--warn); }
+.source-tag { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; background: var(--surface); }
