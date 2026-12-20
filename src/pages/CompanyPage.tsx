@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { stateLabel, startCheck, type CheckView } from '../api/checks'
@@ -29,21 +30,14 @@ export function CompanyPage() {
       {c.reports.length === 0 ? (
         <div className="empty">No reports yet.{editor ? ' Upload the first one above.' : ''}</div>
       ) : (
-        <table className="table">
-          <thead><tr><th>Report</th><th className="num">Year</th><th className="num">Pages</th><th>Uploaded</th><th>File</th><th>Check</th></tr></thead>
-          <tbody>
-            {c.reports.map((r) => (
-              <tr key={r.id}>
-                <td>{r.title}</td>
-                <td className="num">{r.year}</td>
-                <td className="num">{r.pages}</td>
-                <td>{formatDate(r.uploadedAt)}</td>
-                <td><a className="link" href={`/api/v1/reports/${r.id}/file`} target="_blank" rel="noopener">Open PDF</a> <span className="hash" title={`SHA-256 ${r.fileHash}`}>{r.fileHash.slice(0, 8)}</span></td>
-                <td><ReportCheck reportId={r.id} editor={editor} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable label="Reports" rows={c.reports} rowKey={(r) => r.id} initialSort={{ key: 'uploaded', dir: 'desc' }} columns={[
+          { key: 'title', header: 'Report', value: (r) => r.title, filter: 'text', cell: (r) => r.title },
+          { key: 'year', header: 'Year', value: (r) => r.year, filter: 'select', align: 'right', cell: (r) => r.year, width: '90px' },
+          { key: 'pages', header: 'Pages', value: (r) => r.pages, align: 'right', cell: (r) => r.pages, width: '80px' },
+          { key: 'uploaded', header: 'Uploaded', value: (r) => r.uploadedAt, cell: (r) => formatDate(r.uploadedAt), width: '120px' },
+          { key: 'file', header: 'File', cell: (r) => <><a className="link" href={`/api/v1/reports/${r.id}/file`} target="_blank" rel="noopener">Open PDF</a> <span className="hash" title={`SHA-256 ${r.fileHash}`}>{r.fileHash.slice(0, 8)}</span></> },
+          { key: 'check', header: 'Check', cell: (r) => <ReportCheck reportId={r.id} editor={editor} /> },
+        ]} />
       )}
     </>
   )

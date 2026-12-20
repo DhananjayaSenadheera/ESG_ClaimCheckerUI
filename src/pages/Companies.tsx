@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
@@ -20,19 +21,12 @@ export function Companies() {
         <div className="empty">No companies yet.{editor ? ' Add the first one above.' : ' An analyst or admin can add them.'}</div>
       )}
       {load.state === 'ready' && load.data.length > 0 && (
-        <table className="table">
-          <thead><tr><th>Company</th><th>Sector</th><th>Country</th><th className="num">Reports</th></tr></thead>
-          <tbody>
-            {load.data.map((c) => (
-              <tr key={c.id}>
-                <td><Link className="link" to={`/companies/${c.id}`}>{c.name}</Link></td>
-                <td>{c.sector ?? '—'}</td>
-                <td>{c.country ?? '—'}</td>
-                <td className="num">{c.reports}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable label="Companies" rows={load.data} rowKey={(c) => c.id} initialSort={{ key: 'name', dir: 'asc' }} columns={[
+          { key: 'name', header: 'Company', value: (c) => c.name, filter: 'text', cell: (c) => <Link className="link" to={`/companies/${c.id}`}>{c.name}</Link> },
+          { key: 'sector', header: 'Sector', value: (c) => c.sector, filter: 'select', cell: (c) => c.sector ?? '—' },
+          { key: 'country', header: 'Country', value: (c) => c.country, filter: 'select', cell: (c) => c.country ?? '—', width: '110px' },
+          { key: 'reports', header: 'Reports', value: (c) => c.reports, align: 'right', cell: (c) => c.reports, width: '110px' },
+        ]} />
       )}
     </>
   )

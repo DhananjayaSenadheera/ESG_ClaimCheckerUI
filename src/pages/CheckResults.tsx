@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
+import { DataTable } from '../components/DataTable'
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 
@@ -14,98 +14,83 @@ const LABEL_HINT: Record<string, string> = {
 
 const pdfPage = (reportId: string, page: number) => `/api/v1/reports/${encodeURIComponent(reportId)}/file#page=${page}`
 
-/** Every claim of a finished check, filterable by verdict; each opens to its evidence and rule tests. */
-export function CheckResults({ check }: { check: CheckView }) {
-  const [filter, setFilter] = useState<string>('all')
-  const [open, setOpen] = useState<number | null>(null)
-  const shown = check.claims.map((c, i) => ({ c, i })).filter(({ c }) => filter === 'all' || c.verdict === filter)
+type Row = { n: number; c: ClaimResult }
 
+/** Every claim of a finished check in the shared table; each row opens to its quote, evidence and rule tests. */
+export function CheckResults({ check }: { check: CheckView }) {
+  const rows: Row[] = check.claims.map((c, i) => ({ n: i + 1, c }))
+  const failed = (c: ClaimResult) => c.rules.filter((r) => r.outcome === 'Failed').length
   return (
     <section aria-label="Claims">
-      <div className="tabs" role="tablist" aria-label="Filter by verdict">
-        <Tab id="all" label="All" count={check.claims.length} filter={filter} onPick={setFilter} />
-        {VERDICTS.map((v) => (
-          <Tab key={v.verdict} id={v.verdict} label={v.label} count={check.claims.filter((c) => c.verdict === v.verdict).length} filter={filter} onPick={setFilter} />
-        ))}
-      </div>
-      {shown.length === 0 ? (
-        <div className="empty">No claims with this verdict.</div>
-      ) : (
-        <table className="table claims">
-          <thead><tr><th>Claim</th><th>Verdict</th><th className="num">Evidence</th><th className="num">Rules failed</th></tr></thead>
-          <tbody>
-            {shown.map(({ c, i }) => (
-              <ClaimRow key={i} claim={c} reportId={check.reportId} open={open === i} onToggle={() => setOpen(open === i ? null : i)} />
-            ))}
-          </tbody>
-        </table>
-      )}
+      <DataTable<Row>
+        label="Claims"
+        rows={rows}
+        rowKey={(r) => String(r.n)}
+        initialSort={{ key: 'page', dir: 'asc' }}
+        expand={(r) => <ClaimDetail claim={r.c} reportId={check.reportId} />}
+        expandLabel={(r) => `Show details for: ${r.c.claim}`}
+        empty="The report has no environmental claims to check."
+        columns={[
+          {
+            key: 'claim', header: 'Claim', value: (r) => `${r.c.claim} ${r.c.quote}`, filter: 'text',
+            cell: (r) => <span className="claim-text">{r.c.claim}</span>,
+          },
+          { key: 'page', header: 'Page', value: (r) => r.c.page, align: 'right', width: '64px', cell: (r) => <a className="link" href={pdfPage(check.reportId, r.c.page)} target="_blank" rel="noopener">{r.c.page}</a> },
+          { key: 'type', header: 'Type', value: (r) => r.c.claimType, filter: 'select', width: '120px', cell: (r) => r.c.claimType },
+          {
+            key: 'verdict', header: 'Verdict', value: (r) => r.c.verdict, filter: 'select', optionLabel: verdictLabel, width: '160px',
+            cell: (r) => <span className={`pill v-${r.c.verdict}`}>{verdictLabel(r.c.verdict)}</span>,
+          },
+          { key: 'label', header: 'Fact label', value: (r) => r.c.factLabel, filter: 'select', width: '120px', cell: (r) => <span title={LABEL_HINT[r.c.factLabel]}>{r.c.factLabel}</span> },
+          { key: 'evidence', header: 'Evidence', value: (r) => r.c.evidence.length, align: 'right', width: '96px', cell: (r) => r.c.evidence.length },
+          { key: 'failed', header: 'Rules failed', value: (r) => failed(r.c), align: 'right', width: '110px', cell: (r) => failed(r.c) },
+        ]}
+      />
     </section>
   )
 }
 
-function Tab({ id, label, count, filter, onPick }: { id: string; label: string; count: number; filter: string; onPick: (id: string) => void }) {
+function ClaimDetail({ claim, reportId }: { claim: ClaimResult; reportId: string }) {
   return (
-    <button type="button" role="tab" aria-selected={filter === id} className={`tab${filter === id ? ' active' : ''}`} onClick={() => onPick(id)} disabled={count === 0 && id !== 'all'}>
-      {label} <span className="tab-n">{count}</span>
-    </button>
-  )
-}
+    <div className="claim-detail-body">
+      <blockquote className="quote">“{claim.quote}”</blockquote>
+      <p className="detail-line">
+        <a className="link" href={pdfPage(reportId, claim.page)} target="_blank" rel="noopener">Open page {claim.page} of the report</a>
+        <span className="form-hint"> · {claim.reason}</span>
+      </p>
+      {claim.explanation
+        ? <p className="explain-box"><strong>In plain words.</strong> {claim.explanation}</p>
+        : <p className="form-hint">No plain-words explanation for this claim yet.</p>}
 
-function ClaimRow({ claim, reportId, open, onToggle }: { claim: ClaimResult; reportId: string; open: boolean; onToggle: () => void }) {
-  const failed = claim.rules.filter((r) => r.outcome === 'Failed')
-  return (
-    <>
-      <tr className="claim-row">
-        <td>
-          <button type="button" className="claim-toggle" aria-expanded={open} onClick={onToggle}>{claim.claim}</button>
-          <span className="claim-meta">p. {claim.page} · {claim.claimType} · <span title={LABEL_HINT[claim.factLabel]}>{claim.factLabel}</span></span>
-        </td>
-        <td><span className={`pill v-${claim.verdict}`}>{verdictLabel(claim.verdict)}</span></td>
-        <td className="num">{claim.evidence.length}</td>
-        <td className="num">{failed.length}</td>
-      </tr>
-      {open && (
-        <tr className="claim-detail">
-          <td colSpan={4}>
-            <blockquote className="quote">“{claim.quote}”</blockquote>
-            <p className="detail-line">
-              <a className="link" href={pdfPage(reportId, claim.page)} target="_blank" rel="noopener">Open page {claim.page} of the report</a>
-              <span className="form-hint"> · {claim.reason}</span>
-            </p>
-
-            <h3 className="detail-title">Evidence</h3>
-            {claim.evidence.length === 0 ? (
-              <p className="form-hint">No evidence linked to this claim in the sources checked.</p>
-            ) : (
-              <ul className="evidence-list">
-                {claim.evidence.map((e, i) => (
-                  <li key={i}>
-                    <span className={`pill r-${e.relation}`}>{RELATION[e.relation] ?? e.relation}</span>
-                    <div>
-                      <p className="evidence-quote">“{e.quote}”</p>
-                      <p className="form-hint">{e.reason} <a className="link" href={pdfPage(reportId, e.page)} target="_blank" rel="noopener">Page {e.page}</a></p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <h3 className="detail-title">Rule tests</h3>
-            <table className="table rules">
-              <tbody>
-                {[...claim.rules].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome)).map((r) => (
-                  <tr key={r.ruleCode}>
-                    <td className="rule-code"><span className="hash">{r.ruleCode}</span></td>
-                    <td><span className={`pill o-${r.outcome}`}>{OUTCOME[r.outcome] ?? r.outcome}</span></td>
-                    <td>{r.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </td>
-        </tr>
+      <h3 className="detail-title">Evidence</h3>
+      {claim.evidence.length === 0 ? (
+        <p className="form-hint">No evidence linked to this claim in the sources checked.</p>
+      ) : (
+        <ul className="evidence-list">
+          {claim.evidence.map((e, i) => (
+            <li key={i}>
+              <span className={`pill r-${e.relation}`}>{RELATION[e.relation] ?? e.relation}</span>
+              <div>
+                <p className="evidence-quote">“{e.quote}”</p>
+                <p className="form-hint">{e.reason} <a className="link" href={pdfPage(reportId, e.page)} target="_blank" rel="noopener">Page {e.page}</a></p>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+
+      <h3 className="detail-title">Rule tests</h3>
+      <DataTable
+        label="Rule tests"
+        tools={false}
+        rows={[...claim.rules].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome))}
+        rowKey={(r) => r.ruleCode}
+        columns={[
+          { key: 'code', header: 'Rule', width: '90px', cell: (r) => <span className="hash">{r.ruleCode}</span> },
+          { key: 'outcome', header: 'Outcome', width: '120px', cell: (r) => <span className={`pill o-${r.outcome}`}>{OUTCOME[r.outcome] ?? r.outcome}</span> },
+          { key: 'reason', header: 'Reason', cell: (r) => r.reason },
+        ]}
+      />
+    </div>
   )
 }
