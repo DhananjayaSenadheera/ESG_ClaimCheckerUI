@@ -15,6 +15,8 @@ export function Companies() {
       <h1 className="title">Companies</h1>
       <p className="lead">Each company holds the reports that get checked.</p>
       {editor && <AddCompany onAdded={() => { reload(); window.dispatchEvent(new Event(COMPANIES_CHANGED)) }} />}
+      {editor && <hr className="divider" />}
+      <h2 className="section-title">All companies</h2>
       {load.state === 'loading' && <p className="lead" role="status">Loading companies…</p>}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && load.data.length === 0 && (
@@ -52,6 +54,7 @@ function AddCompany({ onAdded }: { onAdded: () => void }) {
 
   return (
     <form className="card inline-form" onSubmit={submit} aria-label="Add a company">
+      <h2 className="card-title">Add a company</h2>
       <label className="field grow">Company name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={300} /></label>
       <label className="field">Sector<input value={sector} onChange={(e) => setSector(e.target.value)} maxLength={100} /></label>
       <label className="field narrow">Country<input value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} maxLength={2} placeholder="GB" /></label>
