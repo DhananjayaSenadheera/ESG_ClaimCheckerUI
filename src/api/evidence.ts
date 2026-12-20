@@ -1,0 +1,27 @@
+import { api } from './client'
+
+export type SbtiSnapshot = { id: string; retrievedAt: string; sourceUpdatedAt: string | null; rows: number; fileHash: string; url: string }
+export type SbtiRecord = { key: string; name: string; location: string | null; sector: string | null; nearTermStatus: string | null; netZeroStatus: string | null; datePublished: string | null }
+export type CompanySbti = { snapshot: SbtiSnapshot | null; decision: 'Undecided' | 'Matched' | 'NotListed' | 'NotInLatest'; record: SbtiRecord | null; decidedAt: string | null; suggestions: SbtiRecord[] }
+
+export const importSbti = (file?: File) => {
+  if (!file) return api<SbtiSnapshot>('/api/v1/evidence/sbti/import', { method: 'POST' })
+  const form = new FormData()
+  form.append('file', file)
+  return api<SbtiSnapshot>('/api/v1/evidence/sbti/import', { method: 'POST', form })
+}
+
+export const decideSbti = (companyId: string, key: string | null) =>
+  api(`/api/v1/companies/${encodeURIComponent(companyId)}/sbti`, { method: 'PUT', body: { key } })
+
+export const searchSbti = (q: string) => api<SbtiRecord[]>(`/api/v1/evidence/sbti/search?q=${encodeURIComponent(q)}`)
+
+/** "Targets set" → ok, "Committed" → warn, "Commitment Removed" → bad. */
+export const statusTone = (s: string | null) => {
+  const v = (s ?? '').toLowerCase()
+  if (!v) return 'none'
+  if (v.includes('remov') || v.includes('expired')) return 'bad'
+  if (v.includes('validated') || v.includes('targets set') || v.includes('target set')) return 'ok'
+  if (v.includes('commit')) return 'warn'
+  return 'none'
+}
