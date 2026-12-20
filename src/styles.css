@@ -194,7 +194,4 @@ th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .notice-warn { border-color: var(--warn); }
 .source-tag { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; background: var(--surface); }
 
-/* A clear break between a page's form and its list. */
-.divider { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0 18px; }
-.divider + .section-title { margin-top: 0; }
 .card-title { font-size: 15px; font-weight: 600; margin: 0 0 2px; flex-basis: 100%; }

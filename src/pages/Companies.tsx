@@ -15,7 +15,6 @@ export function Companies() {
       <h1 className="title">Companies</h1>
       <p className="lead">Each company holds the reports that get checked.</p>
       {editor && <AddCompany onAdded={() => { reload(); window.dispatchEvent(new Event(COMPANIES_CHANGED)) }} />}
-      {editor && <hr className="divider" />}
       <h2 className="section-title">All companies</h2>
       {load.state === 'loading' && <p className="lead" role="status">Loading companies…</p>}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
