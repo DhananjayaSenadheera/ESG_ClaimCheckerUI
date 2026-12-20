@@ -1,0 +1,20 @@
+# Secrets and private config: never commit (load at runtime from the secret store)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secrets.json
+appsettings.*.local.json
+_private/
+private/
+secrets/
+scoring-params*
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/
+*.swp

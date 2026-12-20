@@ -1,0 +1,29 @@
+# Secret scanning rules for this public repo.
+# Uses gitleaks' built-in rules (API keys, tokens, private keys, connection strings)
+# plus the file rules below. Real scoring parameters and keys never belong here.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "env-file"
+description = "Environment file committed (use .env.example with dummy values instead)"
+path = '''(^|/)\.env(\.[A-Za-z0-9_-]+)?$'''
+
+[[rules]]
+id = "private-key-file"
+description = "Private key or certificate file committed"
+path = '''\.(pem|key|pfx|p12)$'''
+
+[[rules]]
+id = "local-settings-file"
+description = "Local settings file committed (holds machine secrets)"
+path = '''(^|/)appsettings\.[A-Za-z]+\.local\.json$|(^|/)secrets\.json$'''
+
+[[rules]]
+id = "private-config-file"
+description = "Private scoring or secrets config committed (load it at runtime from the secret store)"
+path = '''(^|/)(_private|private|secrets)/|(^|/)scoring-params'''
+
+[allowlist]
+description = "Example files with dummy values"
+paths = ['''(^|/)\.env\.example$''']

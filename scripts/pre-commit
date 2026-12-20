@@ -1,0 +1,13 @@
+#!/bin/sh
+# Blocks a commit if gitleaks finds a secret in the staged changes.
+# Install once per clone: sh scripts/install-hooks.sh
+# An extra, private rules file is used when it exists next to the repo
+# (../_private/gitleaks-private.toml); it is never committed.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed (brew install gitleaks). Commit blocked." >&2
+  exit 1
+fi
+ROOT=$(git rev-parse --show-toplevel)
+CONFIG="$ROOT/.gitleaks.toml"
+[ -f "$ROOT/../_private/gitleaks-private.toml" ] && CONFIG="$ROOT/../_private/gitleaks-private.toml"
+exec gitleaks git --pre-commit --staged --redact --no-banner --config "$CONFIG" "$ROOT"
