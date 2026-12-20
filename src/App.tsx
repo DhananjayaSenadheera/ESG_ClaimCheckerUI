@@ -4,6 +4,8 @@ import { NAV } from './components/nav'
 import { Shell } from './components/Shell'
 import { AcceptInvite } from './pages/AcceptInvite'
 import { Companies } from './pages/Companies'
+import { CheckPage } from './pages/CheckPage'
+import { Checks } from './pages/Checks'
 import { CompanyPage } from './pages/CompanyPage'
 import { Home } from './pages/Home'
 import { Placeholder } from './pages/Placeholder'
@@ -18,8 +20,10 @@ export default function App() {
       <Route path="/" element={<RequireSession><Shell title="Home"><Home /></Shell></RequireSession>} />
       <Route path="/companies" element={<RequireSession><Shell title="Companies"><Companies /></Shell></RequireSession>} />
       <Route path="/companies/:id" element={<RequireSession><Shell title="Company"><CompanyPage /></Shell></RequireSession>} />
+      <Route path="/checks" element={<RequireSession><Shell title="Checks"><Checks /></Shell></RequireSession>} />
+      <Route path="/checks/:id" element={<RequireSession><Shell title="Check"><CheckPage /></Shell></RequireSession>} />
       <Route path="/rules" element={<RequireSession><Shell title="Rule sets"><RuleSets /></Shell></RequireSession>} />
-      {NAV.filter((n) => !['/', '/companies', '/rules'].includes(n.to)).map((n) => (
+      {NAV.filter((n) => !['/', '/checks', '/companies', '/rules'].includes(n.to)).map((n) => (
         <Route key={n.to} path={n.to} element={<RequireSession><Shell title={n.label}><Placeholder title={n.label} /></Shell></RequireSession>} />
       ))}
       <Route path="*" element={<RequireSession><Shell title="Not found"><Placeholder title="Page not found" /></Shell></RequireSession>} />
