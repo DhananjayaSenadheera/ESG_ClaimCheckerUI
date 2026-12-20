@@ -13,12 +13,17 @@ export async function fetchApiHealth(fetchImpl: typeof fetch = fetch): Promise<E
   }
 }
 
+/** How often the status is re-checked, so it never shows a stale answer for long. */
+export const HEALTH_RECHECK_MS = 15_000
+
 export function useApiHealth(): ApiHealth {
   const [health, setHealth] = useState<ApiHealth>('checking')
   useEffect(() => {
     let live = true
-    fetchApiHealth().then((h) => { if (live) setHealth(h) })
-    return () => { live = false }
+    const check = () => { fetchApiHealth().then((h) => { if (live) setHealth(h) }) }
+    check()
+    const timer = setInterval(check, HEALTH_RECHECK_MS)
+    return () => { live = false; clearInterval(timer) }
   }, [])
   return health
 }

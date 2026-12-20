@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { fetchApiHealth } from './api/health'
-import { ApiStatusView } from './components/ApiStatus'
+import { fetchApiHealth, HEALTH_RECHECK_MS } from './api/health'
+import { ApiStatus, ApiStatusView } from './components/ApiStatus'
 
 function renderAt(path: string) {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
@@ -57,5 +57,21 @@ describe('API status', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Checking API…')
     rerender(<ApiStatusView health="down" />)
     expect(screen.getByRole('status')).toHaveTextContent('API not reachable')
+  })
+})
+
+describe('API status over time', () => {
+  it('updates when the API comes back, without a reload', async () => {
+    vi.useFakeTimers()
+    const f = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(new Response('Healthy', { status: 200 }))
+    vi.stubGlobal('fetch', f)
+    render(<ApiStatus />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByRole('status')).toHaveTextContent('API not reachable')
+    await act(async () => { await vi.advanceTimersByTimeAsync(HEALTH_RECHECK_MS) })
+    expect(screen.getByRole('status')).toHaveTextContent('API connected')
+    vi.useRealTimers()
   })
 })
