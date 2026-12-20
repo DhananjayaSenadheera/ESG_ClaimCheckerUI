@@ -1,39 +1,162 @@
 import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { fetchApiHealth, HEALTH_RECHECK_MS } from './api/health'
+import { SessionProvider } from './auth/SessionProvider'
 import { ApiStatus, ApiStatusView } from './components/ApiStatus'
 
-function renderAt(path: string) {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-  return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** A fake API: routes "METHOD path" to a handler; /health is always healthy. */
+function fakeApi(routes: Record<string, Handler>) {
+  const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url === '/health') return new Response('Healthy', { status: 200 })
+    const key = `${init?.method ?? 'GET'} ${url}`
+    const h = routes[key]
+    if (!h) throw new Error(`Unexpected request ${key}`)
+    return h(url, init)
+  })
+  vi.stubGlobal('fetch', f)
+  return f
 }
 
-afterEach(() => vi.unstubAllGlobals())
+// Made up per run, so no password literal sits in the repo.
+const TEST_PW = `pw-${crypto.randomUUID()}`
 
-describe('shell', () => {
-  it('shows every main section in the sidebar', () => {
+const signedIn = { 'GET /api/v1/me': () => json(200, { email: 'ana@example.test', roles: ['Analyst'] }) }
+const signedOut = { 'GET /api/v1/me': () => json(401) }
+
+function renderAt(path: string) {
+  return render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>)
+}
+
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+
+describe('shell (signed in)', () => {
+  it('shows every main section and who is signed in', async () => {
+    fakeApi(signedIn)
     renderAt('/')
     for (const label of ['Home', 'Checks', 'Companies', 'Evidence', 'Rule sets', 'Sign-off', 'Settings']) {
-      expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: label })).toBeInTheDocument()
     }
+    expect(screen.getByText('ana@example.test')).toBeInTheDocument()
+    expect(screen.getByText('Analyst')).toBeInTheDocument()
   })
 
-  it('marks the current page as active', () => {
+  it('marks the current page as active', async () => {
+    fakeApi(signedIn)
     renderAt('/evidence')
-    expect(screen.getByRole('link', { name: 'Evidence' })).toHaveClass('active')
+    expect(await screen.findByRole('link', { name: 'Evidence' })).toHaveClass('active')
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveClass('active')
   })
 
-  it('shows a not-found page for unknown paths', () => {
+  it('shows a not-found page for unknown paths', async () => {
+    fakeApi(signedIn)
     renderAt('/nope')
-    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('keeps actions disabled until the API supports them', () => {
+  it('keeps actions disabled until the API supports them', async () => {
+    fakeApi(signedIn)
     renderAt('/')
-    expect(screen.getByRole('button', { name: 'Upload report' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Upload report' })).toBeDisabled()
+  })
+
+  it('signs out and goes to the sign-in page', async () => {
+    const f = fakeApi({ ...signedIn, 'POST /api/v1/auth/sign-out': () => json(204) })
+    renderAt('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in to the ESG Claim Checker' })).toBeInTheDocument()
+    expect(f).toHaveBeenCalledWith('/api/v1/auth/sign-out', expect.objectContaining({ method: 'POST' }))
+  })
+})
+
+describe('sign-in', () => {
+  it('sends signed-out people to sign in, then back where they were going', async () => {
+    let signedInNow = false
+    fakeApi({
+      'GET /api/v1/me': () => (signedInNow ? json(200, { email: 'ana@example.test', roles: ['Analyst'] }) : json(401)),
+      'POST /api/v1/auth/sign-in': (_u, init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test', password: TEST_PW, code: '123456' })
+        signedInNow = true
+        return json(204)
+      },
+    })
+    renderAt('/evidence')
+    await userEvent.type(await screen.findByLabelText('Email'), 'ana@example.test')
+    await userEvent.type(screen.getByLabelText('Password'), TEST_PW)
+    const signIn = screen.getByRole('button', { name: 'Sign in' })
+    expect(signIn).toBeDisabled() // no code yet
+    await userEvent.type(screen.getByLabelText('Code from your authenticator app'), '12a3456')
+    await userEvent.click(signIn)
+    expect(await screen.findByRole('heading', { name: 'Evidence' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [401, { error: 'Email, password or code is wrong.' }, 'Email, password or code is wrong.'],
+    [423, { error: 'Too many failed attempts. Try again in 15 minutes.' }, 'Too many failed attempts. Try again in 15 minutes.'],
+    [429, undefined, 'Too many attempts. Wait a minute and try again.'],
+  ])('shows the reason when sign-in fails (%i) and clears the code', async (status, body, message) => {
+    fakeApi({ ...signedOut, 'POST /api/v1/auth/sign-in': () => json(status, body) })
+    renderAt('/sign-in')
+    await userEvent.type(await screen.findByLabelText('Email'), 'ana@example.test')
+    await userEvent.type(screen.getByLabelText('Password'), 'pw')
+    await userEvent.type(screen.getByLabelText('Code from your authenticator app'), '123456')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByLabelText('Code from your authenticator app')).toHaveValue('')
+  })
+
+  it('says so when the API cannot be reached, and can try again', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    renderAt('/')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+})
+
+describe('invite', () => {
+  const pending = { email: 'new@example.test', role: 'Reviewer', authenticatorKey: 'ABCDEFGHIJKLMNOP', otpAuthUri: 'otpauth://totp/x?secret=ABCDEFGHIJKLMNOP' }
+
+  it('shows the key, then sets the password and code and goes to sign-in', async () => {
+    fakeApi({
+      ...signedOut,
+      'GET /api/v1/invites/tok1': () => json(200, pending),
+      'POST /api/v1/invites/tok1/accept': (_u, init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ password: TEST_PW, code: '654321' })
+        return json(204)
+      },
+    })
+    renderAt('/invite/tok1')
+    expect(await screen.findByText('new@example.test · Reviewer')).toBeInTheDocument()
+    expect(screen.getByLabelText('Authenticator key')).toHaveTextContent('ABCD EFGH IJKL MNOP')
+    await userEvent.type(screen.getByLabelText('Password (12 characters or more)'), TEST_PW)
+    await userEvent.type(screen.getByLabelText('Type it again'), TEST_PW)
+    await userEvent.type(screen.getByLabelText('6-digit code'), '654321')
+    await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+    expect(await screen.findByText('Your account is ready. Sign in with your password and a new code.')).toBeInTheDocument()
+  })
+
+  it('stops when the passwords differ', async () => {
+    const f = fakeApi({ ...signedOut, 'GET /api/v1/invites/tok2': () => json(200, pending) })
+    renderAt('/invite/tok2')
+    await userEvent.type(await screen.findByLabelText('Password (12 characters or more)'), TEST_PW)
+    await userEvent.type(screen.getByLabelText('Type it again'), `${TEST_PW}-different`)
+    await userEvent.type(screen.getByLabelText('6-digit code'), '654321')
+    await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The two passwords do not match.')
+    expect(f).not.toHaveBeenCalledWith('/api/v1/invites/tok2/accept', expect.anything())
+  })
+
+  it('explains an expired or used invite', async () => {
+    fakeApi({ ...signedOut, 'GET /api/v1/invites/old': () => json(404) })
+    renderAt('/invite/old')
+    expect(await screen.findByRole('alert')).toHaveTextContent('expired or has already been used')
   })
 })
 
@@ -58,9 +181,7 @@ describe('API status', () => {
     rerender(<ApiStatusView health="down" />)
     expect(screen.getByRole('status')).toHaveTextContent('API not reachable')
   })
-})
 
-describe('API status over time', () => {
   it('updates when the API comes back, without a reload', async () => {
     vi.useFakeTimers()
     const f = vi.fn()
@@ -72,6 +193,6 @@ describe('API status over time', () => {
     expect(screen.getByRole('status')).toHaveTextContent('API not reachable')
     await act(async () => { await vi.advanceTimersByTimeAsync(HEALTH_RECHECK_MS) })
     expect(screen.getByRole('status')).toHaveTextContent('API connected')
-    vi.useRealTimers()
   })
 })
+

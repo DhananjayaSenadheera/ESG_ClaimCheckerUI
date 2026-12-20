@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { ApiStatus } from './ApiStatus'
 import { NAV } from './nav'
+import { useSession } from '../auth/session'
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -11,6 +12,8 @@ const icon = (d: string) => (
 
 
 export function Shell({ title, children }: { title: string; children: ReactNode }) {
+  const { session, signOut } = useSession()
+  const me = session.state === 'signed-in' ? session.me : null
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="Main">
@@ -33,6 +36,13 @@ export function Shell({ title, children }: { title: string; children: ReactNode 
           <h2>Companies</h2>
           <div>No companies yet.</div>
         </div>
+        {me && (
+          <div className="side-user">
+            <div className="side-user-email" title={me.email}>{me.email}</div>
+            <div className="side-user-role">{me.roles.join(', ')}</div>
+            <button type="button" className="side-signout" onClick={() => void signOut()}>Sign out</button>
+          </div>
+        )}
       </aside>
       <div className="main">
         <header className="topbar">
