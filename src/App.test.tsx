@@ -17,7 +17,7 @@ function fakeApi(routes: Record<string, Handler>) {
     const url = String(input)
     if (url === '/health') return new Response('Healthy', { status: 200 })
     const key = `${init?.method ?? 'GET'} ${url}`
-    const h = routes[key]
+    const h = routes[key] ?? (key === 'GET /api/v1/companies' ? () => json(200, []) : undefined)
     if (!h) throw new Error(`Unexpected request ${key}`)
     return h(url, init)
   })
@@ -61,8 +61,15 @@ describe('shell (signed in)', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('keeps actions disabled until the API supports them', async () => {
+  it('lets analysts go to upload, and keeps later steps disabled', async () => {
     fakeApi(signedIn)
+    renderAt('/')
+    expect(await screen.findByRole('link', { name: 'Upload report' })).toHaveAttribute('href', '/companies')
+    expect(screen.getByRole('button', { name: 'Start check' })).toBeDisabled()
+  })
+
+  it('keeps upload disabled for viewers', async () => {
+    fakeApi({ 'GET /api/v1/me': () => json(200, { email: 'v@example.test', roles: ['Viewer'] }) })
     renderAt('/')
     expect(await screen.findByRole('button', { name: 'Upload report' })).toBeDisabled()
   })

@@ -1,0 +1,97 @@
+import { useRef, useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router'
+import { api } from '../api/client'
+import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
+import { useSession } from '../auth/session'
+
+const MAX_MB = 50
+
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString()
+
+export function CompanyPage() {
+  const { id = '' } = useParams()
+  const { session } = useSession()
+  const editor = session.state === 'signed-in' && canEdit(session.me.roles)
+  const [load, reload] = useLoad<CompanyDetail>(`/api/v1/companies/${encodeURIComponent(id)}`)
+
+  if (load.state === 'loading') return <p className="lead" role="status">Loading…</p>
+  if (load.state === 'error') return <><h1 className="title">Company</h1><p className="form-error" role="alert">{load.error}</p></>
+
+  const c = load.data
+  return (
+    <>
+      <p className="crumbs"><Link className="link" to="/companies">Companies</Link> / {c.name}</p>
+      <h1 className="title">{c.name}</h1>
+      <p className="lead">{[c.sector, c.country, c.registryNumber && `Registry ${c.registryNumber}`].filter(Boolean).join(' · ') || 'No details yet.'}</p>
+      {editor && <UploadReport companyId={c.id} onUploaded={reload} />}
+      <h2 className="section-title">Reports</h2>
+      {c.reports.length === 0 ? (
+        <div className="empty">No reports yet.{editor ? ' Upload the first one above.' : ''}</div>
+      ) : (
+        <table className="table">
+          <thead><tr><th>Report</th><th className="num">Year</th><th className="num">Pages</th><th>Uploaded</th><th>File</th></tr></thead>
+          <tbody>
+            {c.reports.map((r) => (
+              <tr key={r.id}>
+                <td>{r.title}</td>
+                <td className="num">{r.year}</td>
+                <td className="num">{r.pages}</td>
+                <td>{formatDate(r.uploadedAt)}</td>
+                <td><a className="link" href={`/api/v1/reports/${r.id}/file`} target="_blank" rel="noopener">Open PDF</a> <span className="hash" title={`SHA-256 ${r.fileHash}`}>{r.fileHash.slice(0, 8)}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  )
+}
+
+function UploadReport({ companyId, onUploaded }: { companyId: string; onUploaded: () => void }) {
+  const [title, setTitle] = useState('')
+  const [year, setYear] = useState(() => String(new Date().getFullYear() - 1))
+  const [file, setFile] = useState<File | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  function pick(f: File | null) {
+    setDone(null)
+    setError(f && f.size > MAX_MB * 1024 * 1024 ? `That file is larger than ${MAX_MB} MB.` : null)
+    setFile(f)
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!file) return
+    setBusy(true); setError(null); setDone(null)
+    const form = new FormData()
+    form.append('title', title.trim())
+    form.append('year', year)
+    form.append('file', file)
+    const res = await api(`/api/v1/companies/${encodeURIComponent(companyId)}/reports`, { method: 'POST', form })
+    setBusy(false)
+    if (!res.ok) { setError(res.error); return }
+    setDone(`Uploaded "${title.trim()}".`)
+    setTitle(''); setFile(null)
+    if (fileInput.current) fileInput.current.value = ''
+    onUploaded()
+  }
+
+  const tooBig = !!file && file.size > MAX_MB * 1024 * 1024
+  return (
+    <form className="card inline-form" onSubmit={submit} aria-label="Upload a report">
+      <label className="field grow">Report title<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} placeholder="Annual report 2025" /></label>
+      <label className="field narrow">Year<input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} required /></label>
+      <label className="field grow">PDF (up to {MAX_MB} MB, 400 pages)
+        <input ref={fileInput} type="file" accept="application/pdf,.pdf" onChange={(e) => pick(e.target.files?.[0] ?? null)} aria-required="true" />
+      </label>
+      <button type="submit" className="btn primary" disabled={busy || !file || tooBig || !title.trim() || year.length !== 4}>
+        {busy ? 'Uploading…' : 'Upload report'}
+      </button>
+      {error && <p className="form-error full" role="alert">{error}</p>}
+      {done && <p className="form-notice full" role="status">{done}</p>}
+    </form>
+  )
+}

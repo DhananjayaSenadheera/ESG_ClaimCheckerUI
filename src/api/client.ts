@@ -6,18 +6,20 @@ const FALLBACK: Record<number, string> = {
   401: 'Please sign in again.',
   403: 'You do not have access to this.',
   404: 'Not found.',
+  413: 'The file is too large. The limit is 50 MB.',
   423: 'Too many failed attempts. Try again in 15 minutes.',
   429: 'Too many attempts. Wait a minute and try again.',
 }
 
-export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<ApiResult<T>> {
+export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; form?: FormData } = {}): Promise<ApiResult<T>> {
   let res: Response
   try {
     res = await fetch(path, {
       method: init.method ?? 'GET',
       credentials: 'same-origin',
+      // A form (file upload) sets its own multipart content type.
       headers: init.body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
     })
   } catch {
     return { ok: false, status: 0, error: FALLBACK[0] }
