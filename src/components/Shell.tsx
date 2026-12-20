@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { NavLink } from 'react-router'
+import { Link, NavLink } from 'react-router'
 import { ApiStatus } from './ApiStatus'
 import { NAV } from './nav'
 import { useSession } from '../auth/session'
+import { COMPANIES_CHANGED, useLoad, type CompanySummary } from '../api/companies'
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -14,6 +15,7 @@ const icon = (d: string) => (
 export function Shell({ title, children }: { title: string; children: ReactNode }) {
   const { session, signOut } = useSession()
   const me = session.state === 'signed-in' ? session.me : null
+  const [companies] = useLoad<CompanySummary[]>('/api/v1/companies', COMPANIES_CHANGED)
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="Main">
@@ -34,7 +36,12 @@ export function Shell({ title, children }: { title: string; children: ReactNode 
         </nav>
         <div className="side-section">
           <h2>Companies</h2>
-          <div>No companies yet.</div>
+          {companies.state === 'ready' && companies.data.length === 0 && <div>No companies yet.</div>}
+          {companies.state === 'error' && <div>Companies could not be loaded.</div>}
+          {companies.state === 'ready' && companies.data.slice(0, 8).map((c) => (
+            <Link key={c.id} className="side-company" to={`/companies/${c.id}`}>{c.name}</Link>
+          ))}
+          {companies.state === 'ready' && companies.data.length > 8 && <Link className="side-company" to="/companies">All {companies.data.length} companies</Link>}
         </div>
         {me && (
           <div className="side-user">
