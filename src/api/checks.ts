@@ -3,6 +3,8 @@ import { api } from './client'
 
 export type ClaimResult = {
   page: number; quote: string; claim: string; claimType: string; factLabel: string; verdict: string; reason: string
+  /** Claude's plain-words summary, checked by code. Null until written, or when it did not pass the checks. */
+  explanation: string | null
   evidence: { page: number; quote: string; relation: string; reason: string }[]
   rules: { ruleCode: string; outcome: string; reason: string }[]
 }
@@ -19,6 +21,7 @@ export const STEPS = [
   { state: 'Queued', label: 'Waiting to start', hint: 'Up to three checks run at once; the rest wait their turn.' },
   { state: 'Extracting', label: 'Claude is reading the report', hint: 'Finds the claims and the evidence, page by page. A long report takes a few minutes.' },
   { state: 'Scoring', label: 'Checking the claims', hint: 'Code matches each claim to its evidence, runs the rules and seals the result.' },
+  { state: 'Explaining', label: 'Writing plain-words summaries', hint: 'Claude explains each finding; code rejects any number or wording the result does not back.' },
   { state: 'ReadyForSignOff', label: 'Ready', hint: 'The result is sealed and ready for review.' },
 ] as const
 

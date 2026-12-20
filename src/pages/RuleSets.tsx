@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { useLoad } from '../api/companies'
 
 type RuleView = { code: string; title: string; description: string }
@@ -18,17 +19,11 @@ export function RuleSets() {
             <span className="hash" title="Version, with a fingerprint of the rule file">{s.versionId}</span>
             {' · '}<a className="link" href={s.source} target="_blank" rel="noopener noreferrer">Source</a>
           </p>
-          <table className="table">
-            <thead><tr><th>Rule</th><th>What it checks</th></tr></thead>
-            <tbody>
-              {s.rules.map((r) => (
-                <tr key={r.code}>
-                  <td className="rule-code"><span className="hash">{r.code}</span><div>{r.title}</div></td>
-                  <td>{r.description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable label={s.title} rows={s.rules} rowKey={(r) => r.code} columns={[
+            { key: 'code', header: 'Code', value: (r) => r.code, cell: (r) => <span className="hash">{r.code}</span>, width: '90px' },
+            { key: 'title', header: 'Rule', value: (r) => r.title, filter: 'text', cell: (r) => r.title, width: '30%' },
+            { key: 'description', header: 'What it checks', value: (r) => r.description, filter: 'text', cell: (r) => r.description },
+          ]} />
         </section>
       ))}
     </>
