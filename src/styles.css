@@ -129,3 +129,25 @@ a.btn { display: inline-block; }
 .v-Supported .tally-n { color: var(--ok); }
 .v-Contradicted .tally-n { color: var(--bad); }
 .v-PartlySupported .tally-n { color: var(--warn); }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 18px 0 14px; flex-wrap: wrap; }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 10px; color: var(--text-muted); cursor: pointer; }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.tab:disabled { opacity: 0.45; cursor: default; }
+.tab-n { font-family: var(--font-mono); font-size: 12px; margin-left: 4px; }
+.pill { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 12px; white-space: nowrap; background: #efeeea; color: var(--text-muted); }
+.pill.v-Supported, .pill.r-Supports, .pill.o-Met { background: #e7f3ec; color: var(--ok); }
+.pill.v-PartlySupported, .pill.r-Partial { background: #fbf1dc; color: var(--warn); }
+.pill.v-Contradicted, .pill.v-NotSupported, .pill.r-Contradicts, .pill.o-Failed { background: #fbe9e7; color: var(--bad); }
+.claim-toggle { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: var(--text); font-weight: 500; }
+.claim-toggle:hover { color: var(--accent); }
+.claim-meta { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.claim-detail td { background: var(--page-bg); }
+.quote { margin: 4px 0 8px; padding-left: 12px; border-left: 3px solid var(--accent); font-family: var(--font-display); font-size: 15px; }
+.detail-line { margin: 0 0 12px; }
+.detail-title { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+.evidence-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.evidence-list li { display: flex; gap: 10px; align-items: flex-start; }
+.evidence-quote { margin: 0; }
+.table.rules { background: var(--surface); }
+.tally-item.zero .tally-n { color: var(--text-muted); }
