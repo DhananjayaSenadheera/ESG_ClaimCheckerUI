@@ -27,6 +27,7 @@ export function CompanyPage() {
       <h1 className="title">{c.name}</h1>
       <p className="lead">{[c.sector, c.country, c.registryNumber && `Registry ${c.registryNumber}`].filter(Boolean).join(' · ') || 'No details yet.'}</p>
       {editor && <UploadReport companyId={c.id} onUploaded={reload} />}
+      <hr className="divider" />
       <h2 className="section-title">Reports</h2>
       {c.reports.length === 0 ? (
         <div className="empty">No reports yet.{editor ? ' Upload the first one above.' : ''}</div>
@@ -40,6 +41,7 @@ export function CompanyPage() {
           { key: 'check', header: 'Check', cell: (r) => <ReportCheck reportId={r.id} editor={editor} /> },
         ]} />
       )}
+      <hr className="divider" />
       <CompanySbti companyId={c.id} editor={editor} />
     </>
   )
@@ -108,6 +110,7 @@ function UploadReport({ companyId, onUploaded }: { companyId: string; onUploaded
   const tooBig = !!file && file.size > MAX_MB * 1024 * 1024
   return (
     <form className="card inline-form" onSubmit={submit} aria-label="Upload a report">
+      <h2 className="card-title">Upload a report</h2>
       <label className="field grow">Report title<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} placeholder="Annual report 2025" /></label>
       <label className="field narrow">Year<input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} required /></label>
       <label className="field grow">PDF (up to {MAX_MB} MB, 400 pages)
