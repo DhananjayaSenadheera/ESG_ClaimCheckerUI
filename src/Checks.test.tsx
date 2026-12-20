@@ -1,0 +1,136 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { SessionProvider } from './auth/SessionProvider'
+
+type Handler = (init?: RequestInit) => Response | Promise<Response>
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+function fakeApi(roles: string[], routes: Record<string, Handler>) {
+  const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url === '/health') return new Response('Healthy')
+    const key = `${init?.method ?? 'GET'} ${url}`
+    if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
+    const h = routes[key]
+    if (!h) throw new Error(`Unexpected request ${key}`)
+    return h(init)
+  })
+  vi.stubGlobal('fetch', f)
+  return f
+}
+
+const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>)
+
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+
+const report = { id: 'r1', title: 'Sustainability report', year: 2025, pages: 71, fileHash: 'ab'.repeat(32), uploadedAt: '2026-12-20T10:00:00Z' }
+const company = { id: 'c1', name: 'Tesco PLC', registryNumber: null, sector: null, country: null, reports: [report] }
+const check = (state: string, extra: object = {}) => ({
+  id: 'k1', reportId: 'r1', state, startedAt: '2026-12-20T20:00:00Z', completedAt: null, failureReason: null,
+  modelId: 'm', promptVersion: 'p', ruleSetVersions: [], replayHash: null, claims: [], ...extra,
+})
+const claim = (verdict: string) => ({ page: 1, quote: 'q', claim: 'c', claimType: 'Target', factLabel: 'Observed', verdict, reason: 'r', evidence: [], rules: [] })
+
+describe('checks', () => {
+  it('starts a check from a picked company and report, then follows it to the end', async () => {
+    let state = 'Queued'
+    fakeApi(['Analyst'], {
+      'GET /api/v1/companies': () => json(200, [{ id: 'c1', name: 'Tesco PLC', sector: null, country: null, reports: 1 }]),
+      'GET /api/v1/companies/c1': () => json(200, company),
+      'POST /api/v1/reports/r1/checks': () => json(202, check('Queued')),
+      'GET /api/v1/checks/k1': () => json(200, state === 'ReadyForSignOff'
+        ? check(state, { replayHash: 'f'.repeat(64), claims: [claim('Supported'), claim('Supported'), claim('InsufficientEvidence')] })
+        : check(state)),
+    })
+    renderAt('/checks')
+    const form = await screen.findByRole('region', { name: 'Start a check' })
+    await userEvent.selectOptions(within(form).getByLabelText('Company'), 'c1')
+    await userEvent.selectOptions(await within(form).findByLabelText('Report'), 'r1')
+    await userEvent.click(within(form).getByRole('button', { name: 'Start check' }))
+
+    expect(await screen.findByRole('heading', { name: 'Claim check' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Progress' })).getByRole('status')).toHaveTextContent('Waiting to start')
+
+    state = 'Extracting'
+    expect(await screen.findByText('Claude is reading the report', { selector: '.status' }, { timeout: 4000 })).toBeInTheDocument()
+    state = 'ReadyForSignOff'
+    expect(await screen.findByRole('heading', { name: '3 claims' }, { timeout: 4000 })).toBeInTheDocument()
+    const tally = screen.getByRole('list', { name: 'Verdicts' })
+    expect(within(tally).getByText('Supported').previousSibling).toHaveTextContent('2')
+    expect(within(tally).getByText('Not enough evidence').previousSibling).toHaveTextContent('1')
+  }, 12000)
+
+  it('uses the live event stream when the browser has one', async () => {
+    const sources: FakeSource[] = []
+    class FakeSource {
+      listeners: Record<string, (e: MessageEvent<string>) => void> = {}
+      closed = false
+      url: string
+      constructor(url: string) { this.url = url; sources.push(this) }
+      addEventListener(type: string, fn: (e: MessageEvent<string>) => void) { this.listeners[type] = fn }
+      close() { this.closed = true }
+      send(p: object) { this.listeners.progress?.({ data: JSON.stringify(p) } as MessageEvent<string>) }
+    }
+    vi.stubGlobal('EventSource', FakeSource)
+    let ready = false
+    fakeApi(['Viewer'], {
+      'GET /api/v1/checks/k1': () => json(200, ready ? check('ReadyForSignOff', { claims: [claim('Contradicted')] }) : check('Queued')),
+    })
+    renderAt('/checks/k1')
+    await screen.findByRole('heading', { name: 'Claim check' })
+    const source = sources.at(-1)!
+    expect(source.url).toBe('/api/v1/checks/k1/events')
+
+    act(() => source.send({ id: 'k1', state: 'Scoring', failureReason: null, replayHash: null, finished: false }))
+    expect(within(screen.getByRole('region', { name: 'Progress' })).getByRole('status')).toHaveTextContent('Checking the claims')
+
+    ready = true
+    act(() => source.send({ id: 'k1', state: 'ReadyForSignOff', failureReason: null, replayHash: 'f'.repeat(64), finished: true }))
+    expect(await screen.findByRole('heading', { name: '1 claims' })).toBeInTheDocument()
+    expect(source.closed).toBe(true)
+  })
+
+  it('shows why a check failed and lets an analyst retry it', async () => {
+    let retried = false
+    fakeApi(['Analyst'], {
+      'GET /api/v1/checks/k1': () => json(200, retried ? check('Queued') : check('Failed', { failureReason: 'Claude is not set up yet.' })),
+      'POST /api/v1/checks/k1/retry': () => { retried = true; return json(202, check('Queued')) },
+    })
+    renderAt('/checks/k1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Claude is not set up yet.')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry the check' }))
+    expect(await screen.findByText('Waiting to start', { selector: '.status' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('viewers can follow a check but not retry or start one', async () => {
+    fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => json(200, check('Failed', { failureReason: 'Stopped.' })) })
+    renderAt('/checks/k1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stopped.')
+    expect(screen.queryByRole('button', { name: 'Retry the check' })).not.toBeInTheDocument()
+  })
+
+  it('starts a check from the company page and shows the daily limit when it is reached', async () => {
+    fakeApi(['Analyst'], {
+      'GET /api/v1/companies': () => json(200, []),
+      'GET /api/v1/companies/c1': () => json(200, company),
+      'GET /api/v1/reports/r1/checks': () => json(200, [check('ReadyForSignOff')]),
+      'POST /api/v1/reports/r1/checks': () => json(429, { error: 'You have started the most checks allowed today. Try again tomorrow.' }),
+    })
+    renderAt('/companies/c1')
+    const row = (await screen.findByText('Sustainability report')).closest('tr')!
+    expect(await within(row).findByRole('link', { name: 'Ready' })).toHaveAttribute('href', '/checks/k1')
+    await userEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+    expect(await within(row).findByRole('alert')).toHaveTextContent('most checks allowed today')
+  })
+
+  it('tells someone with no companies where to start', async () => {
+    fakeApi(['Admin'], { 'GET /api/v1/companies': () => json(200, []) })
+    renderAt('/checks')
+    expect(await screen.findByText(/No companies yet\./, { selector: '.empty' })).toBeInTheDocument()
+  })
+})

@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { stateLabel, startCheck, type CheckView } from '../api/checks'
 import { api } from '../api/client'
 import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
 import { useSession } from '../auth/session'
@@ -29,7 +30,7 @@ export function CompanyPage() {
         <div className="empty">No reports yet.{editor ? ' Upload the first one above.' : ''}</div>
       ) : (
         <table className="table">
-          <thead><tr><th>Report</th><th className="num">Year</th><th className="num">Pages</th><th>Uploaded</th><th>File</th></tr></thead>
+          <thead><tr><th>Report</th><th className="num">Year</th><th className="num">Pages</th><th>Uploaded</th><th>File</th><th>Check</th></tr></thead>
           <tbody>
             {c.reports.map((r) => (
               <tr key={r.id}>
@@ -38,12 +39,41 @@ export function CompanyPage() {
                 <td className="num">{r.pages}</td>
                 <td>{formatDate(r.uploadedAt)}</td>
                 <td><a className="link" href={`/api/v1/reports/${r.id}/file`} target="_blank" rel="noopener">Open PDF</a> <span className="hash" title={`SHA-256 ${r.fileHash}`}>{r.fileHash.slice(0, 8)}</span></td>
+                <td><ReportCheck reportId={r.id} editor={editor} /></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
     </>
+  )
+}
+
+/** The report's latest check, and a button to start a new one. */
+function ReportCheck({ reportId, editor }: { reportId: string; editor: boolean }) {
+  const [checks] = useLoad<CheckView[]>(`/api/v1/reports/${encodeURIComponent(reportId)}/checks`)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const navigate = useNavigate()
+
+  async function start() {
+    setBusy(true); setError(null)
+    const res = await startCheck(reportId)
+    setBusy(false)
+    if (!res.ok) { setError(res.error); return }
+    void navigate(`/checks/${res.data.id}`)
+  }
+
+  const latest = checks.state === 'ready' ? checks.data[0] : undefined
+  return (
+    <span className="cell-actions">
+      {checks.state === 'loading' && <span className="form-hint">…</span>}
+      {checks.state === 'error' && <span className="form-error">{checks.error}</span>}
+      {latest && <Link className="link" to={`/checks/${latest.id}`}>{stateLabel(latest.state)}</Link>}
+      {checks.state === 'ready' && !latest && <span className="form-hint">Not checked</span>}
+      {editor && <button type="button" className="btn small" onClick={start} disabled={busy}>{busy ? 'Starting…' : latest ? 'Check again' : 'Start check'}</button>}
+      {error && <span className="form-error" role="alert">{error}</span>}
+    </span>
   )
 }
 
