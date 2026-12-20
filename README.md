@@ -15,6 +15,10 @@ npm run dev
 
 The top bar shows whether the API is reachable.
 
+## Docker
+
+`Dockerfile` builds the app and serves it with nginx (non-root, port 8080). nginx forwards `/api` and `/health` to the `api` container and allows 50 MB uploads. The stack that runs it lives in the API repo: `deploy/local/docker-compose.yml`, at http://localhost:8088.
+
 ## Checks
 
 ```bash
