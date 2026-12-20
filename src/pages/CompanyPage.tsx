@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { stateLabel, startCheck, type CheckView } from '../api/checks'
 import { CompanySbti } from './CompanySbti'
+import { FilePicker } from '../components/FilePicker'
 import { api } from '../api/client'
 import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
 import { useSession } from '../auth/session'
@@ -111,9 +112,7 @@ function UploadReport({ companyId, onUploaded }: { companyId: string; onUploaded
       <h2 className="card-title">Upload a report</h2>
       <label className="field grow">Report title<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} placeholder="Annual report 2025" /></label>
       <label className="field narrow">Year<input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} required /></label>
-      <label className="field grow">PDF (up to {MAX_MB} MB, 400 pages)
-        <input ref={fileInput} type="file" accept="application/pdf,.pdf" onChange={(e) => pick(e.target.files?.[0] ?? null)} aria-required="true" />
-      </label>
+      <FilePicker ref={fileInput} label={`PDF (up to ${MAX_MB} MB, 400 pages)`} accept="application/pdf,.pdf" onPick={pick} required button="Choose PDF" />
       <button type="submit" className="btn primary" disabled={busy || !file || tooBig || !title.trim() || year.length !== 4}>
         {busy ? 'Uploading…' : 'Upload report'}
       </button>
