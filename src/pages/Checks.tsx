@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { startCheck } from '../api/checks'
 import { canEdit, useLoad, type CompanyDetail, type CompanySummary } from '../api/companies'
 import { useSession } from '../auth/session'
+import { Select } from '../components/Select'
 
 /** Start a check: pick a company, then one of its reports. Uploading stays on the company page. */
 export function Checks() {
@@ -22,12 +23,10 @@ export function Checks() {
         ? <div className="empty">No companies yet. <Link className="link" to="/companies">Add a company</Link> and upload its report first.</div>
         : (
           <section className="card inline-form" aria-label="Start a check">
-            <label className="field grow">Company
-              <select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                <option value="">Choose a company</option>
-                {companies.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
+            <div className="field grow"><span id="pick-company">Company</span>
+              <Select labelledBy="pick-company" value={companyId} onChange={setCompanyId} placeholder="Choose a company"
+                options={companies.data.map((c) => ({ value: c.id, label: c.name }))} />
+            </div>
             {companyId && <ReportPicker key={companyId} companyId={companyId} />}
           </section>
         ))}
@@ -58,12 +57,10 @@ function ReportPicker({ companyId }: { companyId: string }) {
 
   return (
     <>
-      <label className="field grow">Report
-        <select value={reportId} onChange={(e) => setReportId(e.target.value)}>
-          <option value="">Choose a report</option>
-          {company.data.reports.map((r) => <option key={r.id} value={r.id}>{r.title} ({r.year}, {r.pages} pages)</option>)}
-        </select>
-      </label>
+      <div className="field grow"><span id="pick-report">Report</span>
+        <Select labelledBy="pick-report" value={reportId} onChange={setReportId} placeholder="Choose a report"
+          options={company.data.reports.map((r) => ({ value: r.id, label: `${r.title} (${r.year}, ${r.pages} pages)` }))} />
+      </div>
       <button type="button" className="btn primary" disabled={!reportId || busy} onClick={start}>{busy ? 'Starting…' : 'Start check'}</button>
       <p className="form-hint full">Claude reads the whole report, so a check costs a little to run. You can start up to 20 a day.</p>
       {error && <p className="form-error full" role="alert">{error}</p>}

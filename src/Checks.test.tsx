@@ -48,8 +48,10 @@ describe('checks', () => {
     })
     renderAt('/checks')
     const form = await screen.findByRole('region', { name: 'Start a check' })
-    await userEvent.selectOptions(within(form).getByLabelText('Company'), 'c1')
-    await userEvent.selectOptions(await within(form).findByLabelText('Report'), 'r1')
+    await userEvent.click(within(form).getByRole('combobox', { name: 'Company' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Tesco PLC' }))
+    await userEvent.click(await within(form).findByRole('combobox', { name: 'Report' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Sustainability report (2025, 71 pages)' }))
     await userEvent.click(within(form).getByRole('button', { name: 'Start check' }))
 
     expect(await screen.findByRole('heading', { name: 'Claim check' })).toBeInTheDocument()

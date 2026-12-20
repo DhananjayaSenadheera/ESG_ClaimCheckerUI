@@ -4,7 +4,7 @@ import { useSession } from '../auth/session'
 
 const STEPS = [
   { title: 'Upload a company report', text: 'An annual or sustainability report PDF, up to 50 MB and 400 pages.', action: 'Upload report', to: '/companies' },
-  { title: 'Start a claim check', to: undefined, text: 'Claims are pulled out with their pages and checked against the evidence and the rule sets.', action: 'Start check' },
+  { title: 'Start a claim check', to: '/checks', text: 'Claims are pulled out with their pages and checked against the evidence and the rule sets.', action: 'Start check' },
   { title: 'Review and sign off', to: undefined, text: 'Read each verdict and its evidence. Nothing leaves the app until a reviewer signs off.', action: 'Open sign-off' },
 ]
 
@@ -18,7 +18,6 @@ export function Home() {
       <section className="card" aria-labelledby="setup-head">
         <div className="card-head">
           <span id="setup-head">Get started</span>
-          <span className="status">0 of 3</span>
         </div>
         <ol className="steps">
           {STEPS.map((s, i) => (

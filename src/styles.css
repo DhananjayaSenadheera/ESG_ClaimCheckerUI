@@ -111,7 +111,7 @@ button { font: inherit; }
 .inline-form .grow { flex: 1 1 220px; }
 .inline-form .narrow { flex: 0 0 90px; }
 .inline-form .full { flex-basis: 100%; }
-a.btn { display: inline-block; }
+a.btn { display: inline-flex; }
 
 .ruleset { margin-bottom: 28px; }
 .rule-code { width: 34%; }
@@ -231,3 +231,23 @@ th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .section-title { margin: 32px 0 12px; }
 .lead + .card, .lead + .dt-wrap, .lead + section, .lead + form { margin-top: 4px; }
 .inline-form { padding: 18px; gap: 14px; }
+
+/* ---- The app's dropdown ------------------------------------------------------------------ */
+.select { position: relative; width: 100%; font-weight: 400; }
+.select-button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--control-h); padding: 0 11px;
+  font: inherit; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.select-sm .select-button { height: var(--control-h-sm); padding: 0 8px; font-size: 12px; border-radius: 6px; }
+.select-button:hover:not(:disabled) { border-color: var(--line-strong); }
+.select-button:focus-visible, .select.open .select-button { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.select-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-value.placeholder { color: var(--text-muted); }
+.select-arrow { flex: none; color: var(--text-muted); transition: transform .12s; }
+.select.open .select-arrow { transform: rotate(180deg); }
+.select-list { position: fixed; z-index: 50; max-height: 280px; overflow: auto; margin: 0; padding: 4px;
+  list-style: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 8px 24px rgba(20, 20, 22, 0.12); }
+.select-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; color: var(--text); font-family: var(--font-sans); font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.select-option.active { background: var(--page-bg); }
+.select-option.selected { color: var(--accent); font-weight: 500; }
+.dt thead .select { min-width: 90px; }
+.dt thead .select-button { text-transform: none; letter-spacing: 0; font-family: var(--font-sans); font-weight: 400; color: var(--text); }
