@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { canSignOff, removeExplanation, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
+import { BandPills, ScoreValue } from './FixFirst'
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 
@@ -56,6 +57,13 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
             key: 'summary', header: 'Summary', value: (r) => summaryState(r.c), filter: 'select', width: '120px',
             cell: (r) => { const s = summaryState(r.c); return s === 'Flagged' ? <span className="pill tone-bad">Flagged</span> : s === 'Verified' ? <span className="pill tone-ok">Verified</span> : <span className="form-hint">{s}</span> },
           },
+          ...(check.claims.some((c) => c.score) ? [
+            { key: 'score', header: 'Score', value: (r: Row) => r.c.score?.value ?? -1, align: 'right' as const, width: '84px', cell: (r: Row) => <ScoreValue c={r.c} /> },
+            {
+              key: 'band', header: 'Band', value: (r: Row) => (r.c.score ? (r.c.score.prohibitedInEu ? `${r.c.score.band} · EU prohibited` : r.c.score.band) : 'None'),
+              filter: 'select' as const, width: '170px', cell: (r: Row) => <BandPills c={r.c} />,
+            },
+          ] : []),
           { key: 'failed', header: 'Rules failed', value: (r) => failed(r.c), align: 'right', width: '110px', cell: (r) => failed(r.c) },
         ]}
       />

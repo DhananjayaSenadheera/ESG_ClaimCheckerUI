@@ -277,3 +277,15 @@ section > .dt-wrap { margin-bottom: 16px; }
 /* Rule sets: a note on a law that is not a rule set. */
 .ruleset-note { margin-top: 24px; }
 .ruleset-note-body { margin: 0; padding: 12px 16px; line-height: 1.5; }
+
+/* Claim scores and the "Fix this first" list. */
+.fix-first { margin: 24px 0; }
+.fix-sub { display: block; margin-top: 2px; }
+.rank { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #fff; background: #8a857a; }
+.rank.band-High { background: var(--bad); }
+.rank.band-Medium { background: var(--warn); }
+.score-value { font-variant-numeric: tabular-nums; font-weight: 600; }
+.band-pills { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pill.band-High { background: #fbe9e7; color: var(--bad); }
+.pill.band-Medium { background: #fbf1dc; color: var(--warn); }
+.pill.band-Low { background: #e7f3ec; color: var(--ok); }
