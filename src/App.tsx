@@ -11,6 +11,7 @@ import { Evidence } from './pages/Evidence'
 import { Home } from './pages/Home'
 import { Placeholder } from './pages/Placeholder'
 import { RuleSets } from './pages/RuleSets'
+import { SignOff } from './pages/SignOff'
 import { SignIn } from './pages/SignIn'
 
 export default function App() {
@@ -24,8 +25,9 @@ export default function App() {
       <Route path="/checks" element={<RequireSession><Shell title="Checks"><Checks /></Shell></RequireSession>} />
       <Route path="/checks/:id" element={<RequireSession><Shell title="Check"><CheckPage /></Shell></RequireSession>} />
       <Route path="/evidence" element={<RequireSession><Shell title="Evidence"><Evidence /></Shell></RequireSession>} />
+      <Route path="/sign-off" element={<RequireSession><Shell title="Sign-off"><SignOff /></Shell></RequireSession>} />
       <Route path="/rules" element={<RequireSession><Shell title="Rule sets"><RuleSets /></Shell></RequireSession>} />
-      {NAV.filter((n) => !['/', '/checks', '/companies', '/evidence', '/rules'].includes(n.to)).map((n) => (
+      {NAV.filter((n) => !['/', '/checks', '/companies', '/evidence', '/rules', '/sign-off'].includes(n.to)).map((n) => (
         <Route key={n.to} path={n.to} element={<RequireSession><Shell title={n.label}><Placeholder title={n.label} /></Shell></RequireSession>} />
       ))}
       <Route path="*" element={<RequireSession><Shell title="Not found"><Placeholder title="Page not found" /></Shell></RequireSession>} />

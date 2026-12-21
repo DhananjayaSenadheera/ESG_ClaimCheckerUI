@@ -76,3 +76,12 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
 
   return progress
 }
+
+export type SignOffView = { decision: 'SignedOff' | 'SentBack'; by: string; note: string | null; at: string }
+export type SignOffState = { history: SignOffView[]; canDecide: boolean; whyNot: string | null }
+export type AwaitingSignOff = { checkId: string; companyId: string; company: string; report: string; year: number; startedAt: string; startedBy: string; claims: number }
+
+export const decideSignOff = (checkId: string, decision: 'SignedOff' | 'SentBack', note: string) =>
+  api(`/api/v1/checks/${encodeURIComponent(checkId)}/sign-off`, { method: 'POST', body: { decision, note: note.trim() || null } })
+
+export const canSignOff = (roles: string[]) => roles.includes('Admin') || roles.includes('Reviewer')
