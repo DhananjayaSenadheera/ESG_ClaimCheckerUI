@@ -113,6 +113,24 @@ describe('keyboard', () => {
   })
 })
 
+describe('page thumbnails', () => {
+  it('shows where the claims to fix are, and opens a page from its thumbnail', async () => {
+    open()
+    const pane = await screen.findByRole('complementary', { name: 'Report pane' })
+    await within(pane).findByText('Page 9 of 10')
+    await userEvent.click(within(pane).getByRole('button', { name: 'Next page' }))
+    await userEvent.click(within(pane).getByRole('button', { name: 'Pages' }))
+    const grid = within(pane).getByRole('region', { name: 'Pages of the report' })
+    expect(grid).toHaveTextContent('2 to fix on 1 of 10 pages')
+    expect(within(grid).getAllByRole('button')).toHaveLength(1) // only pages to fix
+    await userEvent.click(within(grid).getByLabelText('Only pages to fix'))
+    expect(within(grid).getAllByRole('button')).toHaveLength(10)
+    await userEvent.click(within(grid).getByRole('button', { name: 'Page 9, 2 to fix' }))
+    expect(within(pane).queryByRole('region', { name: 'Pages of the report' })).toBeNull()
+    expect(within(pane).getByText('Page 9 of 10')).toBeInTheDocument()
+  })
+})
+
 describe('theme', () => {
   it('switches between light and dark, and remembers the choice', async () => {
     open()
