@@ -131,7 +131,13 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
           </thead>
           <tbody>
             {shown.length === 0 && (
-              <tr><td className="dt-empty" colSpan={span}>{filtering ? 'No rows match these filters.' : empty ?? 'Nothing here yet.'}</td></tr>
+              <tr><td className="dt-empty" colSpan={span}>
+                <span className="dt-empty-body">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+                  <span>{filtering ? 'No rows match these filters.' : empty ?? 'Nothing here yet.'}</span>
+                  {filtering && <button type="button" className="btn small" onClick={() => setFilters({})}>Clear filters</button>}
+                </span>
+              </td></tr>
             )}
             {shown.map((r) => {
               const key = rowKey(r)

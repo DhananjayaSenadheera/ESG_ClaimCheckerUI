@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLoad } from '../api/companies'
 import { linkRuling, outcomeTone, searchRulings, type Ruling, type RulingHit } from '../api/evidence'
 import { DataTable } from '../components/DataTable'
+import { Loading } from '../components/Loading'
 
 const Outcome = ({ value }: { value: string | null }) =>
   value ? <span className={`pill tone-${outcomeTone(value)}`}>{value}</span> : <span className="form-hint">—</span>
@@ -32,7 +33,7 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
   }
 
   const header = <h2 className="section-title">ASA rulings and CMA cases</h2>
-  if (load.state === 'loading') return <>{header}<p className="form-hint" role="status">Loading rulings…</p></>
+  if (load.state === 'loading') return <>{header}<Loading label="Loading rulings…" kind="inline" /></>
   if (load.state === 'error') return <>{header}<p className="form-error" role="alert">{load.error}</p></>
 
   return (

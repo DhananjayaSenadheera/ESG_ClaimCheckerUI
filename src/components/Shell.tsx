@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import { ApiStatus } from './ApiStatus'
+import { Shortcuts } from './Shortcuts'
 import { ThemeSwitch } from './ThemeSwitch'
 import { NAV } from './nav'
 import { useSession } from '../auth/session'
@@ -20,6 +21,8 @@ export function Shell({ title, children, wide = false }: { title: string; childr
   const [companies] = useLoad<CompanySummary[]>('/api/v1/companies', COMPANIES_CHANGED)
   return (
     <div className="shell">
+      <a className="skip-link" href="#main">Skip to the content</a>
+      <Shortcuts />
       <aside className="sidebar" aria-label="Main">
         <div className="brand">
           <span className="brand-mark">{icon('M6 12.5l4 4L18 8')}</span>
@@ -56,9 +59,13 @@ export function Shell({ title, children, wide = false }: { title: string; childr
       <div className="main">
         <header className="topbar">
           <span>{title}</span>
-          <span className="topbar-right"><ThemeSwitch /><ApiStatus /></span>
+          <span className="topbar-right">
+            <button type="button" className="btn small icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
+              onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>?</button>
+            <ThemeSwitch /><ApiStatus />
+          </span>
         </header>
-        <main className={wide ? 'content wide' : 'content'}>{children}</main>
+        <main id="main" tabIndex={-1} className={wide ? 'content wide' : 'content'}>{children}</main>
       </div>
     </div>
   )

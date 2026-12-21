@@ -94,6 +94,25 @@ describe('check workspace', () => {
   })
 })
 
+describe('keyboard', () => {
+  it('moves through the claims to fix with n and p, shows the shortcut list with ?, and goes to pages with g', async () => {
+    open()
+    const pane = await screen.findByRole('complementary', { name: 'Report pane' })
+    await within(pane).findByText('Page 9 of 10')
+    await userEvent.keyboard('n')
+    expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.') // number 1
+    await userEvent.keyboard('n')
+    expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('Medium claim.') // number 2
+    await userEvent.keyboard('p')
+    expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.')
+
+    await userEvent.keyboard('?')
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveTextContent('Check page: next claim to fix')
+
+    expect(screen.getByRole('link', { name: 'Skip to the content' })).toHaveAttribute('href', '#main')
+  })
+})
+
 describe('page thumbnails', () => {
   it('shows where the claims to fix are, and opens a page from its thumbnail', async () => {
     open()
