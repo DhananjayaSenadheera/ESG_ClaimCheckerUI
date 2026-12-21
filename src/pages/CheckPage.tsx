@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { FINISHED, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView } from '../api/checks'
+import { FINISHED, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView, openFlags } from '../api/checks'
 import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { CheckResults } from './CheckResults'
@@ -79,14 +79,14 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
         </div>
       )}
 
-      {done && check.replayHash && <SignOffPanel checkId={check.id} state={check.state} onDecided={reload} />}
-      {done && check.claims.length > 0 && <Summary check={check} />}
+      {done && check.replayHash && <SignOffPanel key={openFlags(check.claims)} checkId={check.id} state={check.state} flags={openFlags(check.claims)} onDecided={reload} />}
+      {done && check.claims.length > 0 && <Summary check={check} onChanged={reload} />}
       {done && check.claims.length === 0 && <div className="empty">The report has no environmental claims to check.</div>}
     </>
   )
 }
 
-function Summary({ check }: { check: CheckView }) {
+function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void }) {
   return (
     <>
       <h2 className="section-title">{check.claims.length} claims</h2>
@@ -99,7 +99,7 @@ function Summary({ check }: { check: CheckView }) {
         ))}
       </ul>
       <p className="form-hint">Sealed as <span className="hash" title={check.replayHash ?? ''}>{check.replayHash?.slice(0, 12)}</span>. Open a claim to see its quote, evidence and rule tests.</p>
-      <CheckResults check={check} />
+      <CheckResults check={check} onChanged={onChanged} />
     </>
   )
 }

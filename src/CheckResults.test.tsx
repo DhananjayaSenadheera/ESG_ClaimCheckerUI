@@ -15,14 +15,14 @@ const rules = (failed: string[] = []) =>
 
 const claims = [
   {
-    page: 12, quote: 'We cut Scope 1 and 2 emissions by 68%.', claim: 'Tesco says it cut operational emissions by 68%.', claimType: 'Achievement',
+    key: 'c0001', explanationCheck: null, page: 12, quote: 'We cut Scope 1 and 2 emissions by 68%.', claim: 'Tesco says it cut operational emissions by 68%.', claimType: 'Achievement',
     factLabel: 'Observed', verdict: 'Supported', reason: 'Evidence supports the claim as worded.',
     explanation: 'The report says operational emissions fell 68%, and its emissions table shows the same figure.',
     evidence: [{ page: 13, quote: 'Scope 1 and 2 emissions are 68% below 2015/16.', relation: 'Supports', reason: 'Same measure: the claim says 68% and the evidence says 68%.' }],
     rules: rules(),
   },
   {
-    page: 7, quote: 'Net zero across our value chain by 2050.', claim: 'Tesco aims for net zero by 2050.', claimType: 'Target',
+    key: 'c0002', explanationCheck: null, page: 7, quote: 'Net zero across our value chain by 2050.', claim: 'Tesco aims for net zero by 2050.', claimType: 'Target',
     factLabel: 'Observed', verdict: 'InsufficientEvidence', reason: 'No related evidence was found in the sources checked.', explanation: null,
     evidence: [], rules: rules(['EMP-3']),
   },
