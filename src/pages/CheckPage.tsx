@@ -83,6 +83,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
         <div className="check-title-row">
           <h1 className="title check-title">Claim Check{subject && <span className="check-subject"> – {subject.company}</span>}</h1>
           <span className={`pill check-state s-${state}`}>{stateLabel}</span>
+          {subject && done && <Link className="btn small check-compare" to={`/compare?company=${subject.companyId}&b=${check.id}`}>Compare with another check</Link>}
         </div>
         <p className="check-meta">
           {subject && <span>{subject.report} ({subject.year})</span>}
