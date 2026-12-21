@@ -1,7 +1,7 @@
 import { rankFixFirst, type CheckView, type ClaimResult } from '../api/checks'
 import { DataTable } from '../components/DataTable'
+import { PageLink } from './PageLink'
 
-const pdfPage = (reportId: string, page: number) => `/api/v1/reports/${encodeURIComponent(reportId)}/file#page=${page}`
 
 type Row = { n: number; c: ClaimResult }
 
@@ -24,14 +24,14 @@ export function FixFirst({ check }: { check: CheckView }) {
           {
             key: 'claim', header: 'Claim', cell: (r) => (
               <>
-                <span className="claim-text">{r.c.claim}</span>
+                <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} className="claim-text claim-open">{r.c.claim}</PageLink>
                 <span className="form-hint fix-sub">{r.c.score!.fixFirst ? `Fix first: ${r.c.score!.fixFirst}` : 'Review the claim and its evidence'}</span>
               </>
             ),
           },
           { key: 'score', header: 'Score', align: 'right', width: '90px', cell: (r) => <ScoreValue c={r.c} /> },
           { key: 'band', header: 'Band', width: '170px', cell: (r) => <BandPills c={r.c} /> },
-          { key: 'page', header: 'Page', align: 'right', width: '64px', cell: (r) => <a className="link" href={pdfPage(check.reportId, r.c.page)} target="_blank" rel="noopener">{r.c.page}</a> },
+          { key: 'page', header: 'Page', align: 'right', width: '64px', cell: (r) => <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} /> },
         ]}
       />
     </section>

@@ -12,7 +12,8 @@ const icon = (d: string) => (
 )
 
 
-export function Shell({ title, children }: { title: string; children: ReactNode }) {
+/** The app frame. `wide` gives the page the full width with no padding, for workspaces such as the check page. */
+export function Shell({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
   const { session, signOut } = useSession()
   const me = session.state === 'signed-in' ? session.me : null
   const [companies] = useLoad<CompanySummary[]>('/api/v1/companies', COMPANIES_CHANGED)
@@ -56,7 +57,7 @@ export function Shell({ title, children }: { title: string; children: ReactNode 
           <span>{title}</span>
           <ApiStatus />
         </header>
-        <main className="content">{children}</main>
+        <main className={wide ? 'content wide' : 'content'}>{children}</main>
       </div>
     </div>
   )

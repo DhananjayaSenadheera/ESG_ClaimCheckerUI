@@ -54,13 +54,13 @@ describe('checks', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Sustainability report (2025, 71 pages)' }))
     await userEvent.click(within(form).getByRole('button', { name: 'Start check' }))
 
-    expect(await screen.findByRole('heading', { name: 'Claim check' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Claim Check' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Progress' })).getByRole('status')).toHaveTextContent('Waiting to start')
 
     state = 'Extracting'
     expect(await screen.findByText('Claude is reading the report', { selector: '.status' }, { timeout: 4000 })).toBeInTheDocument()
     state = 'ReadyForSignOff'
-    expect(await screen.findByRole('heading', { name: '3 claims' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByText('3 claims', {}, { timeout: 4000 })).toBeInTheDocument()
     const tally = screen.getByRole('list', { name: 'Verdicts' })
     expect(within(tally).getByText('Supported').previousSibling).toHaveTextContent('2')
     expect(within(tally).getByText('Not enough evidence').previousSibling).toHaveTextContent('1')
@@ -83,7 +83,7 @@ describe('checks', () => {
       'GET /api/v1/checks/k1': () => json(200, ready ? check('ReadyForSignOff', { claims: [claim('Contradicted')] }) : check('Queued')),
     })
     renderAt('/checks/k1')
-    await screen.findByRole('heading', { name: 'Claim check' })
+    await screen.findByRole('heading', { name: 'Claim Check' })
     const source = sources.at(-1)!
     expect(source.url).toBe('/api/v1/checks/k1/events')
 
@@ -92,7 +92,7 @@ describe('checks', () => {
 
     ready = true
     act(() => source.send({ id: 'k1', state: 'ReadyForSignOff', failureReason: null, replayHash: 'f'.repeat(64), finished: true }))
-    expect(await screen.findByRole('heading', { name: '1 claims' })).toBeInTheDocument()
+    expect(await screen.findByText('1 claims')).toBeInTheDocument()
     expect(source.closed).toBe(true)
   })
 

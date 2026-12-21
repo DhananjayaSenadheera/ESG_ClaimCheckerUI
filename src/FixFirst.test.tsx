@@ -52,7 +52,7 @@ describe('fix this first', () => {
     expect(rows[1]).toContain('High risk claim.')
     expect(rows[1]).toContain('Fix first: substantiated')
     expect(rows[2]).toContain('Medium claim.')
-    expect(within(list).getByRole('link', { name: '9' })).toHaveAttribute('href', '/api/v1/reports/r1/file#page=9')
+    expect(within(list).getAllByRole('button', { name: 'Show page 9 in the report' }).length).toBeGreaterThan(0)
     const table = screen.getByRole('table', { name: 'Claims' })
     expect(within(table).getByText('81')).toBeInTheDocument()
   })

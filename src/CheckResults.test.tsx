@@ -54,7 +54,7 @@ describe('check results', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent('Tesco aims for net zero by 2050.') // sorted by page
     expect(rows[1]).toHaveTextContent('Tesco says it cut operational emissions by 68%.')
-    expect(within(rows[1]).getByRole('link', { name: '12' })).toHaveAttribute('href', '/api/v1/reports/r1/file#page=12')
+    expect(within(rows[1]).getByRole('button', { name: 'Show page 12 in the report' })).toBeInTheDocument()
     expect(within(rows[1]).getByText('Supported')).toHaveClass('pill')
     expect(within(rows[0]).getByText('Not enough evidence')).toBeInTheDocument()
   })
@@ -91,8 +91,8 @@ describe('check results', () => {
 
     expect(screen.getByText('“We cut Scope 1 and 2 emissions by 68%.”')).toBeInTheDocument()
     expect(screen.getByText('In plain words.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open page 12 of the report' })).toHaveAttribute('href', '/api/v1/reports/r1/file#page=12')
-    expect(screen.getByRole('link', { name: 'Page 13' })).toHaveAttribute('href', '/api/v1/reports/r1/file#page=13')
+    expect(screen.getAllByRole('button', { name: 'Show page 12 in the report' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Page 13' })).toBeInTheDocument() // opens page 13 in the report pane
     expect(screen.getByText(/the claim says 68% and the evidence says 68%/)).toBeInTheDocument()
     expect(within(screen.getByRole('table', { name: 'Rule tests' })).getByText('GCC-1 reason')).toBeInTheDocument()
 

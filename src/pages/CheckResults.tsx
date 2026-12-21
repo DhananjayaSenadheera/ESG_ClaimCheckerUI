@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { canSignOff, removeExplanation, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
+import { PageLink } from './PageLink'
 import { BandPills, ScoreValue } from './FixFirst'
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
@@ -16,7 +17,6 @@ const LABEL_HINT: Record<string, string> = {
   Inferred: 'The quote could not be found on its page, so the claim is not treated as read from the report.',
 }
 
-const pdfPage = (reportId: string, page: number) => `/api/v1/reports/${encodeURIComponent(reportId)}/file#page=${page}`
 
 type Row = { n: number; c: ClaimResult }
 
@@ -45,7 +45,7 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
             key: 'claim', header: 'Claim', value: (r) => `${r.c.claim} ${r.c.quote}`, filter: 'text',
             cell: (r) => <span className="claim-text">{r.c.claim}</span>,
           },
-          { key: 'page', header: 'Page', value: (r) => r.c.page, align: 'right', width: '64px', cell: (r) => <a className="link" href={pdfPage(check.reportId, r.c.page)} target="_blank" rel="noopener">{r.c.page}</a> },
+          { key: 'page', header: 'Page', value: (r) => r.c.page, align: 'right', width: '64px', cell: (r) => <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} /> },
           { key: 'type', header: 'Type', value: (r) => r.c.claimType, filter: 'select', width: '120px', cell: (r) => r.c.claimType },
           {
             key: 'verdict', header: 'Verdict', value: (r) => r.c.verdict, filter: 'select', optionLabel: verdictLabel, width: '160px',
@@ -90,7 +90,7 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
     <div className="claim-detail-body">
       <blockquote className="quote">“{claim.quote}”</blockquote>
       <p className="detail-line">
-        <a className="link" href={pdfPage(reportId, claim.page)} target="_blank" rel="noopener">Open page {claim.page} of the report</a>
+        <PageLink reportId={reportId} page={claim.page} claimKey={claim.key}>Show page {claim.page} in the report</PageLink>
         <span className="form-hint"> · {claim.reason}</span>
       </p>
       {claim.explanation && flag ? (
@@ -124,7 +124,7 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
                 <p className="evidence-quote">“{e.quote}”</p>
                 <p className="form-hint">{e.reason}{' '}
                   {e.page !== null
-                    ? <a className="link" href={pdfPage(reportId, e.page)} target="_blank" rel="noopener">Page {e.page}</a>
+                    ? <PageLink reportId={reportId} page={e.page}>Page {e.page}</PageLink>
                     : <span className="source-tag">{SOURCE[e.source] ?? e.source}</span>}
                 </p>
               </div>

@@ -314,3 +314,74 @@ section > .dt-wrap { margin-bottom: 16px; }
 .map-claim-title { margin: 0; font-weight: 600; display: flex; gap: 8px; align-items: flex-start; }
 @media (max-width: 1280px) { .map-body { grid-template-columns: 1fr; } }
 .map-pin { transform: translate(calc(-100% - 2px), -50%); }
+
+/* Check page workspace: a pinned heading, results on the left, the report on the right. */
+.topbar { position: sticky; top: 0; z-index: 30; background: var(--surface); }
+.content.wide { padding: 0; max-width: none; }
+.check-pad { padding: 32px 28px; }
+.check-page { --check-top: calc(52px + var(--check-head, 120px)); }
+.check-head { position: sticky; top: 52px; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 14px 28px 12px; box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 6px 12px -10px rgba(0,0,0,.18); }
+.check-head .crumbs { margin: 0 0 4px; }
+.check-title-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.check-title { margin: 0; }
+.check-subject { color: var(--accent); }
+.check-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 0; color: var(--text-muted); font-size: 13px; }
+.pill.check-state { font-size: 13px; padding: 3px 10px; }
+.pill.s-SignedOff { background: #e7f3ec; color: var(--ok); }
+.pill.s-SentBack, .pill.s-Failed { background: #fbe9e7; color: var(--bad); }
+.pill.s-ReadyForSignOff { background: #fbf1dc; color: var(--warn); }
+.check-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 46%); align-items: start; }
+.check-split.single { grid-template-columns: minmax(0, 1fr); max-width: 1280px; }
+.check-left { padding: 24px 28px 48px; min-width: 0; }
+.check-left > .card, .check-left > section, .check-left > .tally, .check-left > .empty { margin-bottom: 24px; }
+.check-left .section-title:first-of-type { margin-top: 0; }
+.check-right { position: sticky; top: var(--check-top); height: calc(100vh - var(--check-top)); border-left: 1px solid var(--border); background: #eceae4; min-width: 0; }
+@media (max-width: 1100px) {
+  .check-split { grid-template-columns: minmax(0, 1fr); }
+  .check-right { position: relative; top: 0; height: 80vh; border-left: 0; border-top: 1px solid var(--border); }
+}
+
+/* The report pane. */
+.viewer { display: flex; flex-direction: column; height: 100%; }
+.viewer-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.viewer-group { display: inline-flex; align-items: center; gap: 6px; }
+.viewer-zoom { margin-left: auto; }
+.viewer-pageno, .viewer-zoom-value { font-size: 13px; min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.viewer-issues { min-width: 180px; }
+.btn.icon { width: var(--control-h-sm); padding: 0; font-size: 16px; }
+.viewer-claim { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.viewer-claim.muted { padding: 8px 14px; }
+.viewer-claim.muted p { margin: 0; }
+.viewer-claim-text { flex: 1; min-width: 0; }
+.viewer-claim-title { margin: 0 0 2px; font-weight: 600; line-height: 1.35; }
+.viewer-claim .form-hint { margin: 0; }
+.viewer-area { flex: 1; overflow: auto; padding: 20px; outline: none; }
+.viewer-area:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.viewer-note { margin: 0; }
+.viewer-page { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px -12px rgba(0,0,0,.25); }
+.viewer-page canvas { display: block; }
+
+/* The claim marker: a ring that pulses round the claim's words, then settles. */
+.claim-marker { position: absolute; border: 2px solid var(--accent); border-radius: 4px; background: rgba(109, 91, 208, .12); pointer-events: none;
+  animation: marker-in .35s ease-out, marker-pulse 1.4s ease-in-out .35s 3; }
+.claim-marker::after { content: ''; position: absolute; inset: -8px; border: 2px solid var(--accent); border-radius: 8px; opacity: 0; animation: marker-ring 1.4s ease-out .35s 3; }
+@keyframes marker-in { from { transform: scale(1.25); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes marker-pulse { 0%, 100% { background: rgba(109, 91, 208, .12); } 50% { background: rgba(109, 91, 208, .32); } }
+@keyframes marker-ring { 0% { opacity: .9; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .claim-marker, .claim-marker::after { animation: none; } }
+.map-pin.band-none { background: #8a857a; }
+
+/* Claim text and page numbers that open the report pane. */
+.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: inherit; }
+.link-button:hover { text-decoration: underline; }
+.link-button.is-open { font-weight: 700; }
+.claim-open { color: var(--text); font-weight: 500; }
+.claim-open:hover { color: var(--accent); }
+.sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; box-sizing: border-box; }
+.check-left table[aria-label="Claims"] { min-width: 1150px; }
+.viewer-issues { min-width: 0; width: 170px; }
+.viewer-bar { flex-wrap: nowrap; gap: 8px; }
+.viewer-zoom-value { min-width: 44px; }
+.viewer-pageno { min-width: 0; white-space: nowrap; }
+@media (max-width: 1400px) { .viewer-bar { flex-wrap: wrap; } }
