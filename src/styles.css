@@ -451,3 +451,53 @@ section > .dt-wrap { margin-bottom: 16px; }
 :root[data-theme='dark'] .rank, :root[data-theme='dark'] .map-pin, :root[data-theme='dark'] .step-n { color: #111113; }
 :root[data-theme='dark'] .map-pin { border-color: #19191c; }
 .dt-title { font-weight: 600; font-size: 14px; }
+
+/* Dashboard. */
+.kpis { list-style: none; margin: 0 0 24px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.kpi { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); min-height: 92px; }
+.kpi-body { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; height: 100%; box-sizing: border-box; }
+.kpi-link { color: inherit; border-radius: 10px; }
+.kpi-link:hover { background: var(--row-hover); }
+.kpi-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kpi-n { font-size: 26px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi-label { color: var(--text-muted); font-size: 13px; }
+.kpi-hint { color: var(--text-muted); font-size: 11px; }
+.kpi.warn { border-color: var(--warn); } .kpi.warn .kpi-n { color: var(--warn); }
+.kpi.bad { border-color: var(--bad); } .kpi.bad .kpi-n { color: var(--bad); }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; margin-bottom: 24px; }
+.chart-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.chart-body .form-hint { margin: 0; }
+.stack { display: flex; height: 18px; border-radius: 6px; overflow: hidden; background: var(--neutral-bg); }
+.stack-seg { display: block; min-width: 3px; }
+.stack-seg.v-Supported, .swatch.v-Supported { background: var(--ok); }
+.stack-seg.v-PartlySupported, .swatch.v-PartlySupported { background: var(--warn); }
+.stack-seg.v-Contradicted, .swatch.v-Contradicted { background: var(--bad); }
+.stack-seg.v-NotSupported, .swatch.v-NotSupported { background: #c2410c; }
+.stack-seg.v-InsufficientEvidence, .swatch.v-InsufficientEvidence { background: var(--neutral-strong); }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 18px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legend-n { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.legend-pct { color: var(--text-muted); width: 40px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+.bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.bars li { display: grid; grid-template-columns: 64px 1fr 56px; align-items: center; gap: 10px; font-size: 13px; }
+.bar-track { height: 12px; border-radius: 6px; background: var(--neutral-bg); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 6px; }
+.bar-fill.band-High, .mini-bands .band-High { background: var(--bad); }
+.bar-fill.band-Medium, .mini-bands .band-Medium { background: var(--warn); }
+.bar-fill.band-Low, .mini-bands .band-Low { background: var(--ok); }
+.bars .legend-n { text-align: right; }
+.mini-bands { display: flex; width: 160px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--neutral-bg); }
+.mini-bands > span { display: block; min-width: 2px; }
+.recent { list-style: none; margin: 0; padding: 0; }
+.recent li { display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-bottom: 1px solid var(--border); }
+.recent li:last-child { border-bottom: 0; }
+.recent .spacer { flex: 1; }
+.recent-when { width: 170px; text-align: right; }
+.content > .dt-wrap { margin-bottom: 24px; }
+/* Loading placeholders. */
+.skeleton { background: linear-gradient(90deg, var(--neutral-bg) 25%, var(--row-hover) 50%, var(--neutral-bg) 75%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-color: transparent; min-height: 92px; }
+.skeleton.tall { min-height: 220px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+@media (max-width: 1200px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dash-grid { grid-template-columns: 1fr; } }
