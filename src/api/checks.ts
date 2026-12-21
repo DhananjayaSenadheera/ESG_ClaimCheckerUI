@@ -4,6 +4,9 @@ import { api } from './client'
 /** What the step 3 verifier found about a claim's explanation. */
 export type ExplanationCheck = { verified: boolean; flag: string | null; removed: boolean }
 
+/** A claim's score from the private method, computed on the server: value 0 to 100, band, and the principle to fix first. */
+export type ClaimScore = { value: number; band: 'Low' | 'Medium' | 'High'; fixFirst: string | null; prohibitedInEu: boolean }
+
 export type ClaimResult = {
   key: string; page: number; quote: string; claim: string; claimType: string; factLabel: string; verdict: string; reason: string
   /** Claude's plain-words summary, checked by code. Null until written, or when it did not pass the checks. */
@@ -12,7 +15,15 @@ export type ClaimResult = {
   explanationCheck: ExplanationCheck | null
   evidence: { page: number | null; quote: string; relation: string; reason: string; source: string }[]
   rules: { ruleCode: string; outcome: string; reason: string }[]
+  /** Null when the check has no scores (made before scoring, or without the private parameters). */
+  score?: ClaimScore | null
 }
+
+/** "Fix this first": claims EU rules prohibit, then the highest scores, then by page. Low-band claims are left off. */
+export const rankFixFirst = (claims: ClaimResult[]) =>
+  claims
+    .filter((c) => c.score && (c.score.prohibitedInEu || c.score.band !== 'Low'))
+    .sort((a, b) => Number(b.score!.prohibitedInEu) - Number(a.score!.prohibitedInEu) || b.score!.value - a.score!.value || a.page - b.page || a.key.localeCompare(b.key))
 
 export type CheckView = {
   id: string; reportId: string; state: string; startedAt: string; completedAt: string | null; failureReason: string | null
