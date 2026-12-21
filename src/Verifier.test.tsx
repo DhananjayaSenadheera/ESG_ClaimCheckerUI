@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -62,10 +62,10 @@ describe('step 3 verifier', () => {
     expect(box).toHaveTextContent(FLAG)
     await userEvent.click(within(box).getByRole('button', { name: 'Remove this summary' }))
 
-    const after = await screen.findByRole('region', { name: 'Sign-off' })
-    expect(await within(after).findByRole('button', { name: 'Sign off' })).toBeEnabled()
-    expect(within(after).queryByRole('status')).toBeNull()
-    expect(screen.getByText(/A reviewer removed the plain-words summary/)).toBeInTheDocument()
+    // The check reloads and the sign-off box is rebuilt without the flag.
+    expect(await screen.findByText(/A reviewer removed the plain-words summary/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled())
+    expect(within(screen.getByRole('region', { name: 'Sign-off' })).queryByRole('status')).toBeNull()
   })
 
   it('an analyst sees the flag but cannot remove the summary', async () => {
