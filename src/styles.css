@@ -256,3 +256,12 @@ th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .registry-search { margin-top: 16px; }
 .detail-title + .dt-wrap, .detail-title + .form-hint { margin-top: 0; }
 section > .dt-wrap { margin-bottom: 16px; }
+
+.signoff { margin-top: 0; }
+.signoff-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.signoff-form { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.signoff-actions { display: flex; gap: 10px; }
+.signoff-export { display: flex; align-items: center; gap: 12px; margin: 0; }
+.field textarea { font: inherit; font-weight: 400; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; background: var(--surface); color: var(--text); resize: vertical; }
+.field textarea:hover { border-color: var(--line-strong); }
+.field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

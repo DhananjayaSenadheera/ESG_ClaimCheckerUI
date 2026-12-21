@@ -4,6 +4,7 @@ import { FINISHED, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView
 import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { CheckResults } from './CheckResults'
+import { SignOffPanel } from './SignOffPanel'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
 
@@ -45,6 +46,9 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
     onRetried()
   }
 
+  // Finished and sealed: waiting for a reviewer, signed off or sent back.
+  const done = ['ReadyForSignOff', 'SignedOff', 'SentBack'].includes(state)
+
   return (
     <>
       <p className="crumbs"><Link className="link" to="/checks">Checks</Link> / {check.id.slice(0, 8)}</p>
@@ -52,8 +56,8 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
       <p className="lead">Started {formatTime(check.startedAt)}{check.completedAt && !failed ? `, finished ${formatTime(check.completedAt)}` : ''}.</p>
 
       <section className="card" aria-label="Progress">
-        <div className="card-head"><span>Progress</span><span className="status" role="status">{failed ? 'Failed' : STEPS[Math.max(current, 0)]?.label ?? state}</span></div>
-        {state !== 'ReadyForSignOff' && <ol className="steps">
+        <div className="card-head"><span>Progress</span><span className="status" role="status">{failed ? 'Failed' : done ? 'Ready' : STEPS[Math.max(current, 0)]?.label ?? state}</span></div>
+        {!done && <ol className="steps">
           {STEPS.map((s, i) => {
             const status = failed ? (i < current ? 'done' : 'todo') : i < current || state === 'ReadyForSignOff' ? 'done' : i === current ? 'now' : 'todo'
             return (
@@ -75,8 +79,9 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
         </div>
       )}
 
-      {check.state === 'ReadyForSignOff' && check.claims.length > 0 && <Summary check={check} />}
-      {check.state === 'ReadyForSignOff' && check.claims.length === 0 && <div className="empty">The report has no environmental claims to check.</div>}
+      {done && check.replayHash && <SignOffPanel checkId={check.id} state={check.state} onDecided={reload} />}
+      {done && check.claims.length > 0 && <Summary check={check} />}
+      {done && check.claims.length === 0 && <div className="empty">The report has no environmental claims to check.</div>}
     </>
   )
 }
