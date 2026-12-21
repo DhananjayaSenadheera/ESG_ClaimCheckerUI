@@ -5,6 +5,7 @@ import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { CheckResults } from './CheckResults'
 import { FixFirst } from './FixFirst'
+import { ReportMap } from './ReportMap'
 import { SignOffPanel } from './SignOffPanel'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
@@ -101,6 +102,7 @@ function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void
       </ul>
       <p className="form-hint">Sealed as <span className="hash" title={check.replayHash ?? ''}>{check.replayHash?.slice(0, 12)}</span>. Open a claim to see its quote, evidence and rule tests.</p>
       <FixFirst check={check} />
+      {check.claims.some((c) => c.score) && <ReportMap check={check} />}
       <CheckResults check={check} onChanged={onChanged} />
     </>
   )
