@@ -26,6 +26,17 @@ export function RuleSets() {
           ]} />
         </section>
       ))}
+      {load.state === 'ready' && (
+        <section className="card ruleset-note" aria-labelledby="rs-not-included">
+          <div className="card-head"><span id="rs-not-included">Not a rule set: the EU Green Claims Directive</span></div>
+          <p className="ruleset-note-body">
+            The proposed directive (COM(2023) 166) was never adopted. The Commission's 2027 work programme of 4 November 2026
+            lists it among the proposals it intends to withdraw. Green claims in the EU are tested against the EmpCo Directive
+            2024/825 above.{' '}
+            <a className="link" href="https://commission.europa.eu/strategy-and-policy/strategy-documents/commission-work-programme/commission-work-programme-2027_en" target="_blank" rel="noopener noreferrer">Work programme 2027</a>
+          </p>
+        </section>
+      )}
     </>
   )
 }
