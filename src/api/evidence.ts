@@ -25,3 +25,30 @@ export const statusTone = (s: string | null) => {
   if (v.includes('commit')) return 'warn'
   return 'none'
 }
+
+export type RegistrySource = { scheme: 'EU' | 'UK'; source: string; latest: SbtiSnapshot | null }
+export type RegistryHolder = { scheme: 'EU' | 'UK'; holderKey: string; holder: string; sites: number; country: string | null; byRegistrationNumber: boolean }
+export type RegistryYear = { scheme: 'EU' | 'UK'; year: number; tonnes: number; sites: number }
+export type CompanyRegistries = { hasData: boolean; linked: RegistryHolder[]; suggestions: RegistryHolder[]; years: RegistryYear[]; notListedSchemes: string[] }
+
+export const importEu = (emissions?: File, operators?: File) => {
+  if (!emissions && !operators) return api<SbtiSnapshot[]>('/api/v1/evidence/registries/eu/import', { method: 'POST' })
+  const form = new FormData()
+  if (emissions) form.append('emissions', emissions)
+  if (operators) form.append('operators', operators)
+  return api<SbtiSnapshot[]>('/api/v1/evidence/registries/eu/import', { method: 'POST', form })
+}
+
+export const importUk = (file?: File) => {
+  if (!file) return api<SbtiSnapshot>('/api/v1/evidence/registries/uk/import', { method: 'POST' })
+  const form = new FormData()
+  form.append('file', file)
+  return api<SbtiSnapshot>('/api/v1/evidence/registries/uk/import', { method: 'POST', form })
+}
+
+export const decideRegistry = (companyId: string, scheme: string, holderKey: string, linked: boolean) =>
+  api(`/api/v1/companies/${encodeURIComponent(companyId)}/registries`, { method: 'PUT', body: { scheme, holderKey, linked } })
+
+export const searchRegistries = (q: string) => api<RegistryHolder[]>(`/api/v1/evidence/registries/search?q=${encodeURIComponent(q)}`)
+
+export const schemeLabel = (s: string) => (s === 'UK' ? 'UK ETS' : 'EU ETS')
