@@ -16,6 +16,8 @@ export function useLoad<T>(path: string, refreshOn?: string): [Load<T>, () => vo
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
   useEffect(() => {
+    // An empty path means "nothing to load yet" (for example before a company is picked).
+    if (!path) return
     let live = true
     void api<T>(path).then((res) => {
       if (!live) return
