@@ -33,12 +33,11 @@ export function Evidence() {
       {sbti.state === 'loading' && <p className="lead" role="status">Loading…</p>}
       {sbti.state === 'error' && <p className="form-error" role="alert">{sbti.error}</p>}
       {sbti.state === 'ready' && (
-        <DataTable label="Evidence sources" tools={false} rows={rows} rowKey={(r) => r.key} columns={[
+        <DataTable label="Outside evidence sources" tools={false} rows={rows} rowKey={(r) => r.key} columns={[
           { key: 'name', header: 'Source', cell: (r) => <><strong>{r.name}</strong><span className="claim-meta">{r.what}</span></> },
-          { key: 'fetched', header: 'Fetched', cell: (r) => when(r.latest?.retrievedAt ?? null), width: '190px' },
+          { key: 'fetched', header: 'Fetched', cell: (r) => (r.latest ? when(r.latest.retrievedAt) : 'Not fetched yet'), width: '190px' },
           { key: 'updated', header: 'Source data of', cell: (r) => when(r.latest?.sourceUpdatedAt ?? null), width: '190px' },
           { key: 'rows', header: 'Rows', align: 'right', cell: (r) => r.latest ? `${r.latest.rows.toLocaleString()} ${r.unit}` : '—', width: '170px' },
-          { key: 'file', header: 'File', cell: (r) => r.latest ? <span className="hash" title={`SHA-256 ${r.latest.fileHash}`}>{r.latest.fileHash.slice(0, 12)}</span> : 'Not fetched yet', width: '150px' },
         ]} />
       )}
       {registries.state === 'error' && <p className="form-error" role="alert">{registries.error}</p>}

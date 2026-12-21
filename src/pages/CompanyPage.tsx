@@ -34,12 +34,12 @@ export function CompanyPage() {
       {c.reports.length === 0 ? (
         <div className="empty">No reports yet.{editor ? ' Upload the first one above.' : ''}</div>
       ) : (
-        <DataTable label="Reports" rows={c.reports} rowKey={(r) => r.id} initialSort={{ key: 'uploaded', dir: 'desc' }} columns={[
+        <DataTable label="Reports uploaded for this company" rows={c.reports} rowKey={(r) => r.id} initialSort={{ key: 'uploaded', dir: 'desc' }} columns={[
           { key: 'title', header: 'Report', value: (r) => r.title, filter: 'text', cell: (r) => r.title },
           { key: 'year', header: 'Year', value: (r) => r.year, filter: 'select', align: 'right', cell: (r) => r.year, width: '90px' },
           { key: 'pages', header: 'Pages', value: (r) => r.pages, align: 'right', cell: (r) => r.pages, width: '80px' },
           { key: 'uploaded', header: 'Uploaded', value: (r) => r.uploadedAt, cell: (r) => formatDate(r.uploadedAt), width: '120px' },
-          { key: 'file', header: 'File', cell: (r) => <><a className="link" href={`/api/v1/reports/${r.id}/file`} target="_blank" rel="noopener">Open PDF</a> <span className="hash" title={`SHA-256 ${r.fileHash}`}>{r.fileHash.slice(0, 8)}</span></> },
+          { key: 'file', header: 'File', cell: (r) => <><a className="link" href={`/api/v1/reports/${r.id}/file`} target="_blank" rel="noopener">Open PDF</a></> },
           { key: 'check', header: 'Check', cell: (r) => <ReportCheck reportId={r.id} editor={editor} /> },
         ]} />
       )}

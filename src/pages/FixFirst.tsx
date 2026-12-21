@@ -14,7 +14,7 @@ export function FixFirst({ check }: { check: CheckView }) {
       <h2 id="fix-first-title" className="section-title">Fix this first</h2>
       <p className="form-hint">Claims ranked by how likely they are to mislead and how much that matters. Start at the top.</p>
       <DataTable<Row>
-        label="Fix this first"
+        label="Claims to fix first, highest risk at the top"
         tools={false}
         rows={rows}
         rowKey={(r) => r.c.key}

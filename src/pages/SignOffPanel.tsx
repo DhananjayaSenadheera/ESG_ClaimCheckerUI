@@ -49,7 +49,7 @@ export function SignOffPanel({ checkId, state, flags, onDecided }: { checkId: st
           <div className="signoff-form">
             {flags > 0 && (
               <p className="flag-note" role="status">
-                The verifier flagged {flags} plain-words {flags === 1 ? 'summary' : 'summaries'}. Open the claims marked “Flagged”, and remove each summary
+                The verifier flagged {flags} {flags === 1 ? 'summary' : 'summaries'}. Open the claims marked “Flagged”, and remove each summary
                 before signing off, or send the check back.
               </p>
             )}
@@ -64,7 +64,7 @@ export function SignOffPanel({ checkId, state, flags, onDecided }: { checkId: st
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
         {s.history.length > 0 && (
-          <DataTable label="Sign-off history" tools={false} rows={s.history} rowKey={(h) => h.at} columns={[
+          <DataTable label="Sign-off decisions so far" tools={false} rows={s.history} rowKey={(h) => h.at} columns={[
             { key: 'decision', header: 'Decision', width: '140px', cell: (h) => <span className={`pill ${h.decision === 'SignedOff' ? 'tone-ok' : 'tone-bad'}`}>{h.decision === 'SignedOff' ? 'Signed off' : 'Sent back'}</span> },
             { key: 'by', header: 'By', width: '240px', cell: (h) => h.by },
             { key: 'at', header: 'When', width: '200px', cell: (h) => when(h.at) },

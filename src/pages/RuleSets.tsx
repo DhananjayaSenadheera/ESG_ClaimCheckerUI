@@ -16,7 +16,7 @@ export function RuleSets() {
         <section key={s.versionId} className="ruleset" aria-labelledby={`rs-${s.name}`}>
           <h2 id={`rs-${s.name}`} className="section-title">{s.title}</h2>
           <p className="crumbs">
-            <span className="hash" title="Version, with a fingerprint of the rule file">{s.versionId}</span>
+            <span>Version {s.versionId.split('@')[1]?.split('+')[0] ?? s.versionId}</span>
             {' · '}<a className="link" href={s.source} target="_blank" rel="noopener noreferrer">Source</a>
           </p>
           <DataTable label={s.title} rows={s.rules} rowKey={(r) => r.code} columns={[

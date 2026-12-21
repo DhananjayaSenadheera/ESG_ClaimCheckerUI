@@ -27,7 +27,7 @@ function Limits() {
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && (
         <>
-          <DataTable label="Limits" rows={load.data.limits} rowKey={(l) => l.setting} tools={false} columns={[
+          <DataTable label="Limits in force" rows={load.data.limits} rowKey={(l) => l.setting} tools={false} columns={[
             { key: 'name', header: 'Limit', value: (l) => l.name, cell: (l) => l.name },
             { key: 'limit', header: 'Allowed', width: '140px', align: 'right', cell: (l) => l.limit },
             { key: 'inUse', header: 'In use now', width: '140px', align: 'right', cell: (l) => l.inUse ?? <span className="form-hint">—</span> },

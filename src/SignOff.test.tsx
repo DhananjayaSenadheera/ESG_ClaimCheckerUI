@@ -35,7 +35,7 @@ describe('sign-off', () => {
       'GET /api/v1/checks/awaiting-sign-off': () => json(200, [{ checkId: 'k1', companyId: 'c1', company: 'Tesco PLC', report: 'Sustainability report', year: 2025, startedAt: '2026-12-21T10:00:00Z', startedBy: 'analyst@example.test', claims: 73 }]),
     })
     renderAt('/sign-off')
-    const table = await screen.findByRole('table', { name: 'Waiting for sign-off' })
+    const table = await screen.findByRole('table', { name: 'Checks waiting for a reviewer' })
     expect(within(table).getByText('Sustainability report (2025)')).toBeInTheDocument()
     expect(within(table).getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/checks/k1')
   })
@@ -60,7 +60,7 @@ describe('sign-off', () => {
     await userEvent.type(within(panel).getByLabelText(/Note for the record/), 'Looks right.')
     await userEvent.click(within(panel).getByRole('button', { name: 'Sign off' }))
     expect(await within(panel).findByRole('link', { name: 'Download the PDF report' })).toHaveAttribute('href', '/api/v1/checks/k1/report.pdf')
-    expect(within(panel).getByRole('table', { name: 'Sign-off history' })).toHaveTextContent('Looks right.')
+    expect(within(panel).getByRole('table', { name: 'Sign-off decisions so far' })).toHaveTextContent('Looks right.')
   })
 
   it('sending back needs a note', async () => {

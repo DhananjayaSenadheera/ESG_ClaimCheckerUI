@@ -57,7 +57,7 @@ export function CompanyRegistries({ companyId, editor }: { companyId: string; ed
       {v.years.length > 0 && (
         <>
           <h3 className="detail-title">Verified emissions by year</h3>
-          <DataTable label="Verified emissions" rows={v.years} rowKey={(y) => `${y.scheme}${y.year}`} tools={false} columns={[
+          <DataTable label="Verified emissions by year" rows={v.years} rowKey={(y) => `${y.scheme}${y.year}`} tools={false} columns={[
             { key: 'scheme', header: 'Registry', cell: (y) => schemeLabel(y.scheme), width: '120px' },
             { key: 'year', header: 'Year', align: 'right', cell: (y) => y.year, width: '90px' },
             { key: 'tonnes', header: 'Verified emissions (t CO2e)', align: 'right', cell: (y) => y.tonnes.toLocaleString() },

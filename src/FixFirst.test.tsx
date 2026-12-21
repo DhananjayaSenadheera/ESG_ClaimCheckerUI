@@ -44,7 +44,7 @@ describe('fix this first', () => {
       'GET /api/v1/checks/k1/sign-off': () => json(200, { history: [], canDecide: false, whyNot: null }),
     })
     renderAt('/checks/k1')
-    const list = await screen.findByRole('table', { name: 'Fix this first' })
+    const list = await screen.findByRole('table', { name: 'Claims to fix first, highest risk at the top' })
     const rows = within(list).getAllByRole('row').slice(1).map((r) => r.textContent)
     expect(rows).toHaveLength(3)
     expect(rows[0]).toContain('Prohibited claim.')
@@ -53,7 +53,7 @@ describe('fix this first', () => {
     expect(rows[1]).toContain('Fix first: substantiated')
     expect(rows[2]).toContain('Medium claim.')
     expect(within(list).getAllByRole('button', { name: 'Show page 9 in the report' }).length).toBeGreaterThan(0)
-    const table = screen.getByRole('table', { name: 'Claims' })
+    const table = screen.getByRole('table', { name: 'All claims found in the report' })
     expect(within(table).getByText('81')).toBeInTheDocument()
   })
 
@@ -63,8 +63,8 @@ describe('fix this first', () => {
       'GET /api/v1/checks/k1/sign-off': () => json(200, { history: [], canDecide: false, whyNot: null }),
     })
     renderAt('/checks/k1')
-    await screen.findByRole('table', { name: 'Claims' })
-    expect(screen.queryByRole('table', { name: 'Fix this first' })).toBeNull()
+    await screen.findByRole('table', { name: 'All claims found in the report' })
+    expect(screen.queryByRole('table', { name: 'Claims to fix first, highest risk at the top' })).toBeNull()
     expect(screen.queryByRole('columnheader', { name: /Score/ })).toBeNull()
   })
 })

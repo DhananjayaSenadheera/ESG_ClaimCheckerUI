@@ -33,7 +33,7 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
   return (
     <section aria-label="Claims">
       <DataTable<Row>
-        label="Claims"
+        label="All claims found in the report"
         rows={rows}
         rowKey={(r) => String(r.n)}
         initialSort={{ key: 'page', dir: 'asc' }}
@@ -95,7 +95,7 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
       </p>
       {claim.explanation && flag ? (
         <div className="explain-box flagged" role="group" aria-label="Flagged summary">
-          <p><strong>In plain words.</strong> {claim.explanation}</p>
+          <p><strong>Summary.</strong> {claim.explanation}</p>
           <p className="flag-note"><strong>Flagged by the verifier:</strong> {flag}</p>
           {canRemove && (
             <p className="flag-actions">
@@ -106,11 +106,11 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
           {error && <p className="form-error" role="alert">{error}</p>}
         </div>
       ) : claim.explanation ? (
-        <p className="explain-box"><strong>In plain words.</strong> {claim.explanation}
+        <p className="explain-box"><strong>Summary.</strong> {claim.explanation}
           {claim.explanationCheck?.verified && <span className="form-hint"> · Checked by the verifier.</span>}</p>
       ) : claim.explanationCheck?.removed ? (
-        <p className="form-hint">A reviewer removed the plain-words summary after the verifier flagged it: {flag}</p>
-      ) : <p className="form-hint">No plain-words explanation for this claim yet.</p>}
+        <p className="form-hint">A reviewer removed the summary after the verifier flagged it: {flag}</p>
+      ) : <p className="form-hint">No summary for this claim yet.</p>}
 
       <h3 className="detail-title">Evidence</h3>
       {claim.evidence.length === 0 ? (
@@ -135,7 +135,7 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
 
       <h3 className="detail-title">Rule tests</h3>
       <DataTable
-        label="Rule tests"
+        label="How this claim did on each rule"
         tools={false}
         rows={[...claim.rules].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome))}
         rowKey={(r) => r.ruleCode}

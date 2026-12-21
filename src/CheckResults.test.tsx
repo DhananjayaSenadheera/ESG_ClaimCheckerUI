@@ -49,7 +49,7 @@ const bodyRows = (table: HTMLElement) => within(table.querySelector('tbody')!).g
 describe('check results', () => {
   it('lists every claim with its page, type, verdict, explanation and counts', async () => {
     renderCheck()
-    const table = await screen.findByRole('table', { name: 'Claims' })
+    const table = await screen.findByRole('table', { name: 'All claims found in the report' })
     const rows = bodyRows(table)
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent('Tesco aims for net zero by 2050.') // sorted by page
@@ -61,7 +61,7 @@ describe('check results', () => {
 
   it('filters from the column headers and sorts by clicking one', async () => {
     renderCheck()
-    const table = await screen.findByRole('table', { name: 'Claims' })
+    const table = await screen.findByRole('table', { name: 'All claims found in the report' })
     const verdict = within(table).getByRole('combobox', { name: 'Filter Verdict' })
     await userEvent.click(verdict)
     const list = screen.getByRole('listbox', { name: 'Filter Verdict' })
@@ -90,11 +90,11 @@ describe('check results', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
 
     expect(screen.getByText('“We cut Scope 1 and 2 emissions by 68%.”')).toBeInTheDocument()
-    expect(screen.getByText('In plain words.')).toBeInTheDocument()
+    expect(screen.getByText('Summary.')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Show page 12 in the report' }).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Page 13' })).toBeInTheDocument() // opens page 13 in the report pane
     expect(screen.getByText(/the claim says 68% and the evidence says 68%/)).toBeInTheDocument()
-    expect(within(screen.getByRole('table', { name: 'Rule tests' })).getByText('GCC-1 reason')).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'How this claim did on each rule' })).getByText('GCC-1 reason')).toBeInTheDocument()
 
     await userEvent.click(toggle)
     expect(screen.queryByText('GCC-1 reason')).not.toBeInTheDocument()
@@ -104,15 +104,15 @@ describe('check results', () => {
     renderCheck()
     await userEvent.click(await screen.findByRole('button', { name: 'Show details for: Tesco aims for net zero by 2050.' }))
     expect(screen.getByText('No evidence linked to this claim in the sources checked.')).toBeInTheDocument()
-    expect(screen.getByText('No plain-words explanation for this claim yet.')).toBeInTheDocument()
-    const rules = bodyRows(screen.getByRole('table', { name: 'Rule tests' }))
+    expect(screen.getByText('No summary for this claim yet.')).toBeInTheDocument()
+    const rules = bodyRows(screen.getByRole('table', { name: 'How this claim did on each rule' }))
     expect(within(rules[0]).getByText('Failed')).toHaveClass('o-Failed')
     expect(rules[0]).toHaveTextContent('EMP-3')
   })
 
   it('switches to compact rows', async () => {
     renderCheck()
-    const table = await screen.findByRole('table', { name: 'Claims' })
+    const table = await screen.findByRole('table', { name: 'All claims found in the report' })
     await userEvent.click(screen.getByRole('button', { name: 'Compact rows' }))
     expect(table).toHaveClass('compact')
     expect(screen.getByRole('button', { name: 'Comfortable rows' })).toHaveAttribute('aria-pressed', 'true')

@@ -78,7 +78,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
         <p className="crumbs">
           <Link className="link" to="/checks">Checks</Link>
           {subject && <> / <Link className="link" to={`/companies/${subject.companyId}`}>{subject.company}</Link></>}
-          {' / '}{check.id.slice(0, 8)}
+          {subject && <> / {subject.report}</>}
         </p>
         <div className="check-title-row">
           <h1 className="title check-title">Claim Check{subject && <span className="check-subject"> – {subject.company}</span>}</h1>
@@ -139,15 +139,26 @@ function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void
       <h2 className="section-title">Verdicts</h2>
       <ul className="tally" aria-label="Verdicts">
         {VERDICTS.map((v) => (
-          <li key={v.verdict} className={`tally-item v-${v.verdict}${check.claims.some((c) => c.verdict === v.verdict) ? '' : ' zero'}`}>
-            <span className="tally-n">{check.claims.filter((c) => c.verdict === v.verdict).length}</span>
-            <span>{v.label}</span>
-          </li>
+          <VerdictCard key={v.verdict} verdict={v.verdict} label={v.label} count={check.claims.filter((c) => c.verdict === v.verdict).length} />
         ))}
       </ul>
-      <p className="form-hint">Sealed as <span className="hash" title={check.replayHash ?? ''}>{check.replayHash?.slice(0, 12)}</span>. Open a claim to see its quote, evidence and rule tests.</p>
+      <p className="form-hint">The result is sealed, so it can be replayed and checked later. Open a claim to see its quote, evidence and rule tests.</p>
       <FixFirst check={check} />
       <CheckResults check={check} onChanged={onChanged} />
     </>
+  )
+}
+
+/** Verdicts a reviewer must look at: their card draws the eye when it has claims. */
+const NEEDS_ATTENTION = new Set(['Contradicted', 'NotSupported'])
+
+function VerdictCard({ verdict, label, count }: { verdict: string; label: string; count: number }) {
+  const alert = count > 0 && NEEDS_ATTENTION.has(verdict)
+  return (
+    <li className={`tally-item v-${verdict}${count === 0 ? ' zero' : ''}${alert ? ' attention' : ''}`}>
+      <span className="tally-n">{count.toLocaleString()}</span>
+      <span className="tally-label">{label}</span>
+      {alert && <span className="tally-flag">Needs attention</span>}
+    </li>
   )
 }

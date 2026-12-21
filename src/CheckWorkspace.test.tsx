@@ -28,7 +28,7 @@ afterEach(() => vi.unstubAllGlobals())
 const base = { quote: 'q', claimType: 'Achievement', factLabel: 'Observed', verdict: 'PartlySupported', reason: 'r', explanation: null, explanationCheck: null, evidence: [], rules: [] }
 const claims = [
   { ...base, key: 'c0001', page: 3, claim: 'Low risk claim.', score: { value: 12, band: 'Low', fixFirst: null, prohibitedInEu: false } },
-  { ...base, key: 'c0002', page: 9, claim: 'High risk claim.', score: { value: 81, band: 'High', fixFirst: 'substantiated', prohibitedInEu: false } },
+  { ...base, key: 'c0002', page: 9, claim: 'High risk claim.', verdict: 'Contradicted', score: { value: 81, band: 'High', fixFirst: 'substantiated', prohibitedInEu: false } },
   { ...base, key: 'c0003', page: 9, claim: 'Medium claim.', score: { value: 45, band: 'Medium', fixFirst: 'complete', prohibitedInEu: false } },
 ]
 const check = { id: 'k1', reportId: 'r1', state: 'ReadyForSignOff', startedAt: '2026-12-21T10:00:00Z', completedAt: '2026-12-21T10:05:00Z', failureReason: null,
@@ -58,6 +58,10 @@ describe('check workspace', () => {
     await screen.findByRole('complementary', { name: 'Report pane' })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Claim Check – Tesco PLC')
     expect(screen.getByText('Sustainability report (2025)')).toBeInTheDocument()
+    expect(screen.queryByText(/k1/)).toBeNull() // no internal IDs in the heading
+    const verdicts = screen.getByRole('list', { name: 'Verdicts' })
+    expect(within(verdicts).getByText('Contradicted').closest('li')).toHaveTextContent('Needs attention')
+    expect(within(verdicts).getByText('Supported').closest('li')).not.toHaveTextContent('Needs attention')
     const pane = screen.getByRole('complementary', { name: 'Report pane' })
     expect(await within(pane).findByText('Page 9 of 10')).toBeInTheDocument() // opens on number 1 of Fix this first
     expect(within(pane).getByRole('button', { name: 'Number 1, High risk claim.' })).toHaveAttribute('aria-pressed', 'true')
@@ -68,7 +72,7 @@ describe('check workspace', () => {
     open()
     const pane = await screen.findByRole('complementary', { name: 'Report pane' })
     await within(pane).findByText('Page 9 of 10')
-    const table = screen.getByRole('table', { name: 'Claims' })
+    const table = screen.getByRole('table', { name: 'All claims found in the report' })
     await userEvent.click(within(table).getByRole('button', { name: 'Show page 3 in the report' }))
     expect(within(pane).getByText('Page 3 of 10')).toBeInTheDocument()
     const claim = within(pane).getByRole('group', { name: 'Selected claim' })
@@ -83,9 +87,23 @@ describe('check workspace', () => {
     expect(within(pane).getByText('Page 4 of 10')).toBeInTheDocument()
     expect(within(pane).queryByRole('group', { name: 'Selected claim' })).toBeNull()
 
-    const list = screen.getByRole('table', { name: 'Fix this first' })
+    const list = screen.getByRole('table', { name: 'Claims to fix first, highest risk at the top' })
     await userEvent.click(within(list).getByRole('button', { name: 'Medium claim.' }))
     expect(within(pane).getByText('Page 9 of 10')).toBeInTheDocument()
     expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('fix first: complete')
+  })
+})
+
+describe('theme', () => {
+  it('switches between light and dark, and remembers the choice', async () => {
+    open()
+    await screen.findByRole('complementary', { name: 'Report pane' })
+    await userEvent.click(screen.getByRole('button', { name: 'Dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('ecc-theme')).toBe('dark')
+    await userEvent.click(screen.getByRole('button', { name: 'Light' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    await userEvent.click(screen.getByRole('button', { name: 'System' }))
+    expect(localStorage.getItem('ecc-theme')).toBeNull()
   })
 })
