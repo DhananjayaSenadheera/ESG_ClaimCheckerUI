@@ -42,7 +42,7 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
         empty="The report has no environmental claims to check."
         columns={[
           {
-            key: 'claim', header: 'Claim', value: (r) => `${r.c.claim} ${r.c.quote}`, filter: 'text',
+            key: 'claim', header: 'Claim', value: (r) => `${r.c.claim} ${r.c.quote}`, filter: 'text', width: '340px',
             cell: (r) => <span className="claim-text">{r.c.claim}</span>,
           },
           { key: 'page', header: 'Page', value: (r) => r.c.page, align: 'right', width: '64px', cell: (r) => <a className="link" href={pdfPage(check.reportId, r.c.page)} target="_blank" rel="noopener">{r.c.page}</a> },
@@ -58,10 +58,10 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
             cell: (r) => { const s = summaryState(r.c); return s === 'Flagged' ? <span className="pill tone-bad">Flagged</span> : s === 'Verified' ? <span className="pill tone-ok">Verified</span> : <span className="form-hint">{s}</span> },
           },
           ...(check.claims.some((c) => c.score) ? [
-            { key: 'score', header: 'Score', value: (r: Row) => r.c.score?.value ?? -1, align: 'right' as const, width: '84px', cell: (r: Row) => <ScoreValue c={r.c} /> },
             {
-              key: 'band', header: 'Band', value: (r: Row) => (r.c.score ? (r.c.score.prohibitedInEu ? `${r.c.score.band} · EU prohibited` : r.c.score.band) : 'None'),
-              filter: 'select' as const, width: '170px', cell: (r: Row) => <BandPills c={r.c} />,
+              key: 'score', header: 'Score', value: (r: Row) => r.c.score?.value ?? -1, align: 'right' as const, width: '170px',
+              filter: 'select' as const, filterValue: (r: Row) => (r.c.score ? (r.c.score.prohibitedInEu ? `${r.c.score.band} · EU prohibited` : r.c.score.band) : 'None'),
+              cell: (r: Row) => <span className="score-cell"><ScoreValue c={r.c} /><BandPills c={r.c} /></span>,
             },
           ] : []),
           { key: 'failed', header: 'Rules failed', value: (r) => failed(r.c), align: 'right', width: '110px', cell: (r) => failed(r.c) },

@@ -289,3 +289,6 @@ section > .dt-wrap { margin-bottom: 16px; }
 .pill.band-High { background: #fbe9e7; color: var(--bad); }
 .pill.band-Medium { background: #fbf1dc; color: var(--warn); }
 .pill.band-Low { background: #e7f3ec; color: var(--ok); }
+.band-pills { flex-wrap: nowrap; }
+.fix-more { margin: 12px 0 0; }
+.score-cell { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }

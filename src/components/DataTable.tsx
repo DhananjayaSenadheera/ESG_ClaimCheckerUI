@@ -13,6 +13,8 @@ export type Column<T> = {
   filter?: 'text' | 'select'
   /** Shown for a select filter in place of the raw value (for example "Partly supported" for PartlySupported). */
   optionLabel?: (value: string) => string
+  /** What the filter matches on, when it differs from the sort value (for example a band next to a numeric score). */
+  filterValue?: (row: T) => string | number | null | undefined
   align?: 'right'
   width?: string
 }
@@ -49,13 +51,13 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
   const [compact, setCompact] = useState(false)
 
   const options = useMemo(() => Object.fromEntries(columns.filter((c) => c.filter === 'select' && c.value).map((c) =>
-    [c.key, [...new Set(rows.map((r) => text(c.value!(r))).filter(Boolean))].sort((a, b) => a.localeCompare(b))])), [columns, rows])
+    [c.key, [...new Set(rows.map((r) => text((c.filterValue ?? c.value)!(r))).filter(Boolean))].sort((a, b) => a.localeCompare(b))])), [columns, rows])
 
   const shown = useMemo(() => {
     let out = rows.filter((r) => columns.every((c) => {
       const f = filters[c.key]
       if (!f || !c.value) return true
-      const v = text(c.value(r))
+      const v = text((c.filterValue ?? c.value)(r))
       return c.filter === 'select' ? v === f : v.toLowerCase().includes(f.toLowerCase())
     }))
     const col = sort && columns.find((c) => c.key === sort.key)
