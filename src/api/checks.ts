@@ -28,6 +28,8 @@ export const rankFixFirst = (claims: ClaimResult[]) =>
 export type CheckView = {
   id: string; reportId: string; state: string; startedAt: string; completedAt: string | null; failureReason: string | null
   modelId: string; promptVersion: string; ruleSetVersions: string[]; replayHash: string | null; claims: ClaimResult[]
+  /** What was checked: the company and the report. Missing on older API responses. */
+  subject?: { companyId: string; company: string; report: string; year: number } | null
 }
 
 export type CheckProgress = { id: string; state: string; failureReason: string | null; replayHash: string | null; finished: boolean }

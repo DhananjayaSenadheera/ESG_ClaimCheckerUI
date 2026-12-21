@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { FINISHED, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView, openFlags } from '../api/checks'
 import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { CheckResults } from './CheckResults'
 import { FixFirst } from './FixFirst'
-import { ReportMap } from './ReportMap'
+import { ReportViewer } from './ReportViewer'
+import { ViewerContext, type Focus } from './viewerContext'
 import { SignOffPanel } from './SignOffPanel'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
@@ -25,6 +26,22 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const progress = useCheckProgress(id, ready && FINISHED.includes(ready.state)
     ? { id, state: ready.state, failureReason: ready.failureReason, replayHash: ready.replayHash, finished: true }
     : null)
+  const [focus, setFocus] = useState<Focus | null>(null)
+  const openClaim = useCallback((key: string | null, page: number) => setFocus((f) => ({ key, page, nonce: (f?.nonce ?? 0) + 1 })), [])
+  const viewer = useMemo(() => ({ focus, openClaim: (key: string, page: number) => openClaim(key, page), openPage: (page: number) => openClaim(null, page) }), [focus, openClaim])
+  // The pinned heading's height, so the report pane can sit right under it.
+  const head = useRef<HTMLElement>(null)
+  const [headHeight, setHeadHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = head.current
+    if (!el) return
+    const measure = () => setHeadHeight(el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const [retryError, setRetryError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
 
@@ -32,8 +49,8 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const finishedNow = progress?.finished && ready && !FINISHED.includes(ready.state)
   useEffect(() => { if (finishedNow) reload() }, [finishedNow, reload])
 
-  if (load.state === 'loading') return <p className="lead" role="status">Loading…</p>
-  if (load.state === 'error') return <><h1 className="title">Check</h1><p className="form-error" role="alert">{load.error}</p></>
+  if (load.state === 'loading') return <div className="check-pad"><p className="lead" role="status">Loading…</p></div>
+  if (load.state === 'error') return <div className="check-pad"><h1 className="title">Claim Check</h1><p className="form-error" role="alert">{load.error}</p></div>
 
   const check = load.data
   const state = progress?.state ?? check.state
@@ -51,13 +68,33 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   // Finished and sealed: waiting for a reviewer, signed off or sent back.
   const done = ['ReadyForSignOff', 'SignedOff', 'SentBack'].includes(state)
 
+  const subject = check.subject
+  const showReport = done && check.claims.length > 0
+  const stateLabel = failed ? 'Failed' : state === 'SignedOff' ? 'Signed off' : state === 'SentBack' ? 'Sent back' : done ? 'Ready for sign-off' : 'Running'
   return (
-    <>
-      <p className="crumbs"><Link className="link" to="/checks">Checks</Link> / {check.id.slice(0, 8)}</p>
-      <h1 className="title">Claim check</h1>
-      <p className="lead">Started {formatTime(check.startedAt)}{check.completedAt && !failed ? `, finished ${formatTime(check.completedAt)}` : ''}.</p>
+    <ViewerContext.Provider value={showReport ? viewer : null}>
+    <div className="check-page" style={{ ['--check-head' as string]: `${headHeight}px` }}>
+      <header className="check-head" ref={head}>
+        <p className="crumbs">
+          <Link className="link" to="/checks">Checks</Link>
+          {subject && <> / <Link className="link" to={`/companies/${subject.companyId}`}>{subject.company}</Link></>}
+          {' / '}{check.id.slice(0, 8)}
+        </p>
+        <div className="check-title-row">
+          <h1 className="title check-title">Claim Check{subject && <span className="check-subject"> – {subject.company}</span>}</h1>
+          <span className={`pill check-state s-${state}`}>{stateLabel}</span>
+        </div>
+        <p className="check-meta">
+          {subject && <span>{subject.report} ({subject.year})</span>}
+          <span>Started {formatTime(check.startedAt)}</span>
+          {check.completedAt && !failed && <span>Finished {formatTime(check.completedAt)}</span>}
+          {done && <span>{check.claims.length} claims</span>}
+        </p>
+      </header>
+      <div className={showReport ? 'check-split' : 'check-split single'}>
+      <div className="check-left">
 
-      <section className="card" aria-label="Progress">
+      {!done && <section className="card" aria-label="Progress">
         <div className="card-head"><span>Progress</span><span className="status" role="status">{failed ? 'Failed' : done ? 'Ready' : STEPS[Math.max(current, 0)]?.label ?? state}</span></div>
         {!done && <ol className="steps">
           {STEPS.map((s, i) => {
@@ -70,7 +107,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
             )
           })}
         </ol>}
-      </section>
+      </section>}
 
       {failed && (
         <div className="card notice-bad" role="alert">
@@ -84,14 +121,22 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
       {done && check.replayHash && <SignOffPanel key={openFlags(check.claims)} checkId={check.id} state={check.state} flags={openFlags(check.claims)} onDecided={reload} />}
       {done && check.claims.length > 0 && <Summary check={check} onChanged={reload} />}
       {done && check.claims.length === 0 && <div className="empty">The report has no environmental claims to check.</div>}
-    </>
+      </div>
+      {showReport && (
+        <aside className="check-right" aria-label="Report pane">
+          <ReportViewer check={check} focus={focus} onSelect={openClaim} />
+        </aside>
+      )}
+      </div>
+    </div>
+    </ViewerContext.Provider>
   )
 }
 
 function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void }) {
   return (
     <>
-      <h2 className="section-title">{check.claims.length} claims</h2>
+      <h2 className="section-title">Verdicts</h2>
       <ul className="tally" aria-label="Verdicts">
         {VERDICTS.map((v) => (
           <li key={v.verdict} className={`tally-item v-${v.verdict}${check.claims.some((c) => c.verdict === v.verdict) ? '' : ' zero'}`}>
@@ -102,7 +147,6 @@ function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void
       </ul>
       <p className="form-hint">Sealed as <span className="hash" title={check.replayHash ?? ''}>{check.replayHash?.slice(0, 12)}</span>. Open a claim to see its quote, evidence and rule tests.</p>
       <FixFirst check={check} />
-      {check.claims.some((c) => c.score) && <ReportMap check={check} />}
       <CheckResults check={check} onChanged={onChanged} />
     </>
   )

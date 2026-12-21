@@ -24,7 +24,7 @@ export default function App() {
       <Route path="/companies" element={<RequireSession><Shell title="Companies"><Companies /></Shell></RequireSession>} />
       <Route path="/companies/:id" element={<RequireSession><Shell title="Company"><CompanyPage /></Shell></RequireSession>} />
       <Route path="/checks" element={<RequireSession><Shell title="Checks"><Checks /></Shell></RequireSession>} />
-      <Route path="/checks/:id" element={<RequireSession><Shell title="Check"><CheckPage /></Shell></RequireSession>} />
+      <Route path="/checks/:id" element={<RequireSession><Shell title="Check" wide><CheckPage /></Shell></RequireSession>} />
       <Route path="/evidence" element={<RequireSession><Shell title="Evidence"><Evidence /></Shell></RequireSession>} />
       <Route path="/sign-off" element={<RequireSession><Shell title="Sign-off"><SignOff /></Shell></RequireSession>} />
       <Route path="/rules" element={<RequireSession><Shell title="Rule sets"><RuleSets /></Shell></RequireSession>} />
