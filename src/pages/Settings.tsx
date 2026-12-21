@@ -1,6 +1,7 @@
 import { useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
+import { Loading } from '../components/Loading'
 
 type LimitView = { name: string; limit: string; inUse: string | null; setting: string }
 type LimitsView = { limits: LimitView[]; spendCap: string }
@@ -23,7 +24,7 @@ function Limits() {
     <section aria-labelledby="limits-title">
       <h2 id="limits-title" className="section-title">Limits</h2>
       <p className="lead">The limits in force, and how much of each is in use now. They are changed in the server configuration, under the setting shown.</p>
-      {load.state === 'loading' && <p className="lead" role="status">Loading limits…</p>}
+      {load.state === 'loading' && <Loading label="Loading limits…" kind="table" />}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && (
         <>

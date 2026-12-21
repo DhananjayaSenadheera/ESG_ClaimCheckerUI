@@ -1,5 +1,6 @@
 import { DataTable } from '../components/DataTable'
 import { useLoad } from '../api/companies'
+import { Loading } from '../components/Loading'
 
 type RuleView = { code: string; title: string; description: string }
 type RuleSetView = { name: string; versionId: string; title: string; source: string; rules: RuleView[] }
@@ -10,7 +11,7 @@ export function RuleSets() {
     <>
       <h1 className="title">Rule sets</h1>
       <p className="lead">Every claim is tested against these rules. Each rule answers Met, Failed or Not testable, with a reason.</p>
-      {load.state === 'loading' && <p className="lead" role="status">Loading rule sets…</p>}
+      {load.state === 'loading' && <Loading label="Loading rule sets…" kind="table" />}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && load.data.map((s) => (
         <section key={s.versionId} className="ruleset" aria-labelledby={`rs-${s.name}`}>

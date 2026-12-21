@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import { canEdit, COMPANIES_CHANGED, useLoad, type CompanySummary } from '../api/companies'
 import { useSession } from '../auth/session'
+import { Loading } from '../components/Loading'
 
 export function Companies() {
   const { session } = useSession()
@@ -16,7 +17,7 @@ export function Companies() {
       <p className="lead">Each company holds the reports that get checked.</p>
       {editor && <AddCompany onAdded={() => { reload(); window.dispatchEvent(new Event(COMPANIES_CHANGED)) }} />}
       <h2 className="section-title">All companies</h2>
-      {load.state === 'loading' && <p className="lead" role="status">Loading companies…</p>}
+      {load.state === 'loading' && <Loading label="Loading companies…" kind="table" />}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && load.data.length === 0 && (
         <div className="empty">No companies yet.{editor ? ' Add the first one above.' : ' An analyst or admin can add them.'}</div>
