@@ -33,6 +33,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
   const [pdf, setPdf] = useState<Pdf | null>(null)
   const [pdfError, setPdfError] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const [showPages, setShowPages] = useState(false)
   const [fit, setFit] = useState(560)
   const area = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLSpanElement>(null)
@@ -88,12 +89,25 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
     for (const p of pins) if (p.n !== null) counts.set(p.box.page, (counts.get(p.box.page) ?? 0) + 1)
     return [...counts.entries()].sort((a, b) => a[0] - b[0])
   }, [pins])
+  // Per page: how many claims to fix, and the worst band among them, for the thumbnails.
+  const pageInfo = useMemo(() => {
+    const info = new Map<number, { fix: number; worst: string | null }>()
+    const rank = { High: 3, Medium: 2, Low: 1 } as Record<string, number>
+    for (const p of pins) {
+      if (p.n === null) continue
+      const cur = info.get(p.box.page) ?? { fix: 0, worst: null }
+      const band = p.claim.score?.band ?? null
+      info.set(p.box.page, { fix: cur.fix + 1, worst: band && (!cur.worst || rank[band] > rank[cur.worst]) ? band : cur.worst })
+    }
+    return info
+  }, [pins])
   const zoomIndex = ZOOMS.indexOf(zoom)
   const go = (p: number) => onSelect(null, Math.min(Math.max(1, p), pageCount || 1))
 
   return (
     <section className="viewer" aria-label="Report">
       <div className="viewer-bar" role="toolbar" aria-label="Report controls">
+        <button type="button" className={`btn small${showPages ? ' on' : ''}`} aria-pressed={showPages} onClick={() => setShowPages((s) => !s)}>Pages</button>
         <div className="viewer-group">
           <button type="button" className="btn small icon" onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">‹</button>
           <span className="viewer-pageno" aria-live="polite">Page {page}{pageCount ? ` of ${pageCount}` : ''}</span>
@@ -130,7 +144,11 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
         <div className="viewer-claim muted"><p className="form-hint">Choose a claim on the left, or a pin on the page, to see it here.</p></div>
       )}
 
-      <div className="viewer-area" ref={area} tabIndex={0} aria-label={`Page ${page} of the report`}
+      {showPages && load.state === 'ready' && (
+        <PageGrid pdf={pdf} pages={load.data.pages} info={pageInfo} current={page}
+          onPick={(p) => { setShowPages(false); go(p) }} />
+      )}
+      <div className="viewer-area" ref={area} hidden={showPages} tabIndex={0} aria-label={`Page ${page} of the report`}
         onKeyDown={(e) => {
           if (e.key === '+' || e.key === '=') setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)])
           else if (e.key === '-') setZoom(ZOOMS[Math.max(0, zoomIndex - 1)])
@@ -173,4 +191,59 @@ function PageCanvas({ pdf, page, width, aspect, children }: { pdf: Pdf | null; p
       {children}
     </div>
   )
+}
+
+/**
+ * Every page of the report as a thumbnail, marked with how many claims on it are on the "Fix this first" list and
+ * edged in the worst band's colour, so it shows at a glance where the problems cluster.
+ */
+function PageGrid({ pdf, pages, info, current, onPick }: {
+  pdf: Pdf | null; pages: { page: number; width: number; height: number }[]; info: Map<number, { fix: number; worst: string | null }>
+  current: number; onPick: (page: number) => void
+}) {
+  const [onlyIssues, setOnlyIssues] = useState(info.size > 0)
+  const shown = pages.filter((p) => !onlyIssues || info.has(p.page))
+  const total = [...info.values()].reduce((a, b) => a + b.fix, 0)
+  return (
+    <div className="page-grid" role="region" aria-label="Pages of the report">
+      <div className="page-grid-head">
+        <span className="form-hint">{total} to fix on {info.size} of {pages.length} pages</span>
+        <label className="map-toggle"><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Only pages to fix</label>
+      </div>
+      <ul className="page-grid-list">
+        {shown.map((p) => {
+          const i = info.get(p.page)
+          return (
+            <li key={p.page}>
+              <button type="button" className={`page-thumb${i?.worst ? ` band-${i.worst}` : ''}${p.page === current ? ' current' : ''}`}
+                aria-label={`Page ${p.page}${i ? `, ${i.fix} to fix` : ''}`} aria-current={p.page === current ? 'page' : undefined} onClick={() => onPick(p.page)}>
+                <Thumb pdf={pdf} page={p.page} aspect={p.height / p.width} />
+                {i && <span className={`thumb-badge band-${i.worst ?? 'none'}`}>{i.fix}</span>}
+              </button>
+              <span className="thumb-label">Page {p.page}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+const THUMB_WIDTH = 120
+
+/** A small page drawing, made when it scrolls into view. */
+function Thumb({ pdf, page, aspect }: { pdf: Pdf | null; page: number; aspect: number }) {
+  const holder = useRef<HTMLSpanElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (visible || !holder.current) return
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setVisible(true) }, { rootMargin: '300px' })
+    io.observe(holder.current)
+    return () => io.disconnect()
+  }, [visible])
+  useEffect(() => {
+    if (pdf && visible && canvas.current) void renderPage(pdf, page, canvas.current, THUMB_WIDTH).catch(() => undefined)
+  }, [pdf, visible, page])
+  return <span ref={holder} className="thumb-page" style={{ width: THUMB_WIDTH, height: Math.round(THUMB_WIDTH * aspect) }}><canvas ref={canvas} aria-hidden="true" /></span>
 }

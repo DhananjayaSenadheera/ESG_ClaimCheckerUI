@@ -94,6 +94,43 @@ describe('check workspace', () => {
   })
 })
 
+describe('keyboard', () => {
+  it('moves through the claims to fix with n and p, shows the shortcut list with ?, and goes to pages with g', async () => {
+    open()
+    const pane = await screen.findByRole('complementary', { name: 'Report pane' })
+    await within(pane).findByText('Page 9 of 10')
+    await userEvent.keyboard('n')
+    expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.') // number 1
+    await userEvent.keyboard('n')
+    expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('Medium claim.') // number 2
+    await userEvent.keyboard('p')
+    expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.')
+
+    await userEvent.keyboard('?')
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveTextContent('Check page: next claim to fix')
+
+    expect(screen.getByRole('link', { name: 'Skip to the content' })).toHaveAttribute('href', '#main')
+  })
+})
+
+describe('page thumbnails', () => {
+  it('shows where the claims to fix are, and opens a page from its thumbnail', async () => {
+    open()
+    const pane = await screen.findByRole('complementary', { name: 'Report pane' })
+    await within(pane).findByText('Page 9 of 10')
+    await userEvent.click(within(pane).getByRole('button', { name: 'Next page' }))
+    await userEvent.click(within(pane).getByRole('button', { name: 'Pages' }))
+    const grid = within(pane).getByRole('region', { name: 'Pages of the report' })
+    expect(grid).toHaveTextContent('2 to fix on 1 of 10 pages')
+    expect(within(grid).getAllByRole('button')).toHaveLength(1) // only pages to fix
+    await userEvent.click(within(grid).getByLabelText('Only pages to fix'))
+    expect(within(grid).getAllByRole('button')).toHaveLength(10)
+    await userEvent.click(within(grid).getByRole('button', { name: 'Page 9, 2 to fix' }))
+    expect(within(pane).queryByRole('region', { name: 'Pages of the report' })).toBeNull()
+    expect(within(pane).getByText('Page 9 of 10')).toBeInTheDocument()
+  })
+})
+
 describe('theme', () => {
   it('switches between light and dark, and remembers the choice', async () => {
     open()

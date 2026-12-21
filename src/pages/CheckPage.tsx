@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { FINISHED, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView, openFlags } from '../api/checks'
+import { FINISHED, rankFixFirst, retryCheck, STEPS, useCheckProgress, VERDICTS, type CheckView, openFlags } from '../api/checks'
 import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { CheckResults } from './CheckResults'
 import { FixFirst } from './FixFirst'
+import { typing } from '../components/shortcutKeys'
 import { ReportViewer } from './ReportViewer'
 import { ViewerContext, type Focus } from './viewerContext'
 import { SignOffPanel } from './SignOffPanel'
+import { Loading } from '../components/Loading'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
 
@@ -29,6 +31,20 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const [focus, setFocus] = useState<Focus | null>(null)
   const openClaim = useCallback((key: string | null, page: number) => setFocus((f) => ({ key, page, nonce: (f?.nonce ?? 0) + 1 })), [])
   const viewer = useMemo(() => ({ focus, openClaim: (key: string, page: number) => openClaim(key, page), openPage: (page: number) => openClaim(null, page) }), [focus, openClaim])
+  // n / p: next and previous claim on the "Fix this first" list, opened in the report pane.
+  const claimsForKeys = load.state === 'ready' ? load.data.claims : null
+  useEffect(() => {
+    if (!claimsForKeys) return
+    const ranked = rankFixFirst(claimsForKeys)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e) || (e.key !== 'n' && e.key !== 'p') || ranked.length === 0) return
+      const at = ranked.findIndex((c) => c.key === focus?.key)
+      const next = e.key === 'n' ? (at + 1) % ranked.length : (at <= 0 ? ranked.length - 1 : at - 1)
+      openClaim(ranked[next].key, ranked[next].page)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [claimsForKeys, focus?.key, openClaim])
   // The pinned heading's height, so the report pane can sit right under it.
   const head = useRef<HTMLElement>(null)
   const [headHeight, setHeadHeight] = useState(0)
@@ -49,7 +65,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const finishedNow = progress?.finished && ready && !FINISHED.includes(ready.state)
   useEffect(() => { if (finishedNow) reload() }, [finishedNow, reload])
 
-  if (load.state === 'loading') return <div className="check-pad"><p className="lead" role="status">Loading…</p></div>
+  if (load.state === 'loading') return <div className="check-pad"><Loading label="Loading the check…" lines={6} /></div>
   if (load.state === 'error') return <div className="check-pad"><h1 className="title">Claim Check</h1><p className="form-error" role="alert">{load.error}</p></div>
 
   const check = load.data

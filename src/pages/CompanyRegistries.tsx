@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useLoad } from '../api/companies'
 import { decideRegistry, schemeLabel, searchRegistries, type CompanyRegistries as View, type RegistryHolder } from '../api/evidence'
 import { DataTable } from '../components/DataTable'
+import { Loading } from '../components/Loading'
 
 /** The company's accounts in the EU and UK emissions trading registries, and their verified emissions by year. */
 export function CompanyRegistries({ companyId, editor }: { companyId: string; editor: boolean }) {
@@ -27,7 +28,7 @@ export function CompanyRegistries({ companyId, editor }: { companyId: string; ed
   }
 
   const header = <h2 className="section-title">Emissions trading registries (EU and UK)</h2>
-  if (load.state === 'loading') return <>{header}<p className="form-hint" role="status">Loading registries…</p></>
+  if (load.state === 'loading') return <>{header}<Loading label="Loading registries…" kind="inline" /></>
   if (load.state === 'error') return <>{header}<p className="form-error" role="alert">{load.error}</p></>
   const v = load.data
   if (!v.hasData) return <>{header}<div className="empty">No registry data yet. An admin can fetch it on the <Link className="link" to="/evidence">Evidence</Link> page.</div></>

@@ -4,6 +4,7 @@ import { importEu, importSbti, importUk, type RegistrySource, type SbtiSnapshot 
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { FilePicker } from '../components/FilePicker'
+import { Loading } from '../components/Loading'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—')
 
@@ -30,7 +31,7 @@ export function Evidence() {
     <>
       <h1 className="title">Evidence</h1>
       <p className="lead">Outside sources each check compares claims against. Every download is kept whole with its date and fingerprint, so a check can always show exactly which data it used.</p>
-      {sbti.state === 'loading' && <p className="lead" role="status">Loading…</p>}
+      {sbti.state === 'loading' && <Loading label="Loading the evidence sources…" kind="table" />}
       {sbti.state === 'error' && <p className="form-error" role="alert">{sbti.error}</p>}
       {sbti.state === 'ready' && (
         <DataTable label="Outside evidence sources" tools={false} rows={rows} rowKey={(r) => r.key} columns={[

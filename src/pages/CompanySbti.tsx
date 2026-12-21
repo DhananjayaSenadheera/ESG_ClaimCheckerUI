@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useLoad } from '../api/companies'
 import { decideSbti, searchSbti, statusTone, type CompanySbti as View, type SbtiRecord } from '../api/evidence'
 import { DataTable } from '../components/DataTable'
+import { Loading } from '../components/Loading'
 
 const Status = ({ value }: { value: string | null }) =>
   value ? <span className={`pill tone-${statusTone(value)}`}>{value}</span> : <span className="form-hint">—</span>
@@ -29,7 +30,7 @@ export function CompanySbti({ companyId, editor }: { companyId: string; editor: 
     if (!res.ok) setError(res.error)
   }
 
-  if (load.state === 'loading') return <p className="form-hint" role="status">Loading SBTi…</p>
+  if (load.state === 'loading') return <Loading label="Loading SBTi…" kind="inline" />
   if (load.state === 'error') return <p className="form-error" role="alert">{load.error}</p>
   const v = load.data
 
