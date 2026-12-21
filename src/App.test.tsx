@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,18 +61,45 @@ describe('shell (signed in)', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('lets analysts go to upload and start a check, and keeps sign-off disabled until it exists', async () => {
-    fakeApi(signedIn)
+  const empty = { totals: { companies: 0, reports: 0, checks: 0, claims: 0, awaitingSignOff: 0, signedOff: 0 }, verdicts: {}, bands: {}, prohibitedInEu: 0, companies: [], recent: [] }
+
+  it('shows getting-started steps before the first check', async () => {
+    fakeApi({ ...signedIn, 'GET /api/v1/dashboard': () => json(200, empty) })
     renderAt('/')
     expect(await screen.findByRole('link', { name: 'Upload report' })).toHaveAttribute('href', '/companies')
     expect(screen.getByRole('link', { name: 'Start check' })).toHaveAttribute('href', '/checks')
-    expect(screen.getByRole('button', { name: 'Open sign-off' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Open sign-off' })).toHaveAttribute('href', '/sign-off')
   })
 
   it('keeps upload disabled for viewers', async () => {
-    fakeApi({ 'GET /api/v1/me': () => json(200, { email: 'v@example.test', roles: ['Viewer'] }) })
+    fakeApi({ 'GET /api/v1/me': () => json(200, { email: 'v@example.test', roles: ['Viewer'] }), 'GET /api/v1/dashboard': () => json(200, empty) })
     renderAt('/')
     expect(await screen.findByRole('button', { name: 'Upload report' })).toBeDisabled()
+  })
+
+  it('shows where every company stands once checks exist', async () => {
+    fakeApi({ ...signedIn, 'GET /api/v1/dashboard': () => json(200, {
+      totals: { companies: 2, reports: 3, checks: 4, claims: 200, awaitingSignOff: 1, signedOff: 2 },
+      verdicts: { Supported: 50, PartlySupported: 80, Contradicted: 3, NotSupported: 2, InsufficientEvidence: 65 },
+      bands: { High: 5, Medium: 120, Low: 75 }, prohibitedInEu: 40,
+      companies: [
+        { companyId: 'c1', company: 'Tesco PLC', sector: 'Retail', checkId: 'k1', report: 'Sustainability report', year: 2025, state: 'SignedOff', completedAt: null,
+          claims: 122, verdicts: {}, needsAttention: 2, high: 3, medium: 80, low: 39, topScore: 66 },
+        { companyId: 'c2', company: 'Unilever', sector: null, checkId: null, report: null, year: null, state: null, completedAt: null,
+          claims: 0, verdicts: {}, needsAttention: 0, high: 0, medium: 0, low: 0, topScore: null },
+      ],
+      recent: [{ checkId: 'k1', companyId: 'c1', company: 'Tesco PLC', report: 'Sustainability report', state: 'SignedOff', startedAt: '2026-12-21T10:00:00Z' }],
+    }) })
+    renderAt('/')
+    const totals = await screen.findByRole('list', { name: 'Totals' })
+    expect(within(totals).getByText('Need attention').closest('li')).toHaveTextContent('5')
+    expect(within(totals).getByRole('link', { name: /Waiting for sign-off/ })).toHaveAttribute('href', '/sign-off')
+    expect(screen.getByRole('img', { name: /Contradicted 3/ })).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Where each company stands' })
+    const rows = within(table).getAllByRole('row').slice(2) // after the header and filter rows
+    expect(rows[0]).toHaveTextContent('Tesco PLC') // most needing attention first
+    expect(within(rows[0]).getByRole('link', { name: 'Sustainability report' })).toHaveAttribute('href', '/checks/k1')
+    expect(rows[1]).toHaveTextContent('No finished check')
   })
 
   it('signs out and goes to the sign-in page', async () => {
