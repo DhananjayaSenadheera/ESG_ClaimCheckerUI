@@ -41,7 +41,7 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
       <p className="form-hint">Rulings against the company on environmental claims are flagged on similar claims in its checks.</p>
       <h3 className="detail-title">Linked to this company</h3>
       {load.data.linked.length === 0 ? <p className="form-hint">None linked yet.</p> : (
-        <DataTable label="Linked rulings" rows={load.data.linked} rowKey={(r) => r.url} tools={false} columns={[
+        <DataTable label="Rulings and cases linked to this company" rows={load.data.linked} rowKey={(r) => r.url} tools={false} columns={[
           { key: 'body', header: 'Body', cell: (r) => r.body, width: '70px' },
           { key: 'title', header: 'Ruling or case', cell: (r) => <><a className="link" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{r.summary && <span className="claim-meta">{r.summary.length > 180 ? `${r.summary.slice(0, 180)}…` : r.summary}</span>}</> },
           { key: 'outcome', header: 'Outcome', cell: (r) => <Outcome value={r.outcome} />, width: '170px' },
@@ -60,7 +60,7 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
             <button type="button" className="btn" disabled={busy !== null} onClick={() => void search()}>{busy === 'search' ? 'Searching…' : 'Find rulings'}</button>
           </div>
           {hits && (
-            <DataTable label="Rulings found" rows={hits} rowKey={(h) => h.url} tools={false} empty="No rulings or cases found for that name." columns={[
+            <DataTable label="Rulings and cases found in the search" rows={hits} rowKey={(h) => h.url} tools={false} empty="No rulings or cases found for that name." columns={[
               { key: 'body', header: 'Body', cell: (h) => h.body, width: '70px' },
               { key: 'title', header: 'Ruling or case', cell: (h) => <><a className="link" href={h.url} target="_blank" rel="noopener noreferrer">{h.title}</a>{h.summary && <span className="claim-meta">{h.summary}</span>}</> },
               { key: 'outcome', header: 'Outcome', cell: (h) => <Outcome value={h.outcome} />, width: '150px' },

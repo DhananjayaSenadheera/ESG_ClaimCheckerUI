@@ -43,7 +43,7 @@ describe('evidence', () => {
       'POST /api/v1/evidence/sbti/import': () => { latest = snapshot; return json(200, snapshot) },
     })
     renderAt('/evidence')
-    const table = await screen.findByRole('table', { name: 'Evidence sources' })
+    const table = await screen.findByRole('table', { name: 'Outside evidence sources' })
     expect(table).toHaveTextContent('Not fetched yet')
     await userEvent.click(screen.getByRole('button', { name: 'Fetch the latest SBTi file' }))
     expect(await screen.findByText('Stored 16,335 companies from the SBTi file.')).toBeInTheDocument()
@@ -63,7 +63,7 @@ describe('evidence', () => {
   it('viewers see the source but cannot fetch', async () => {
     fakeApi(['Viewer'], { 'GET /api/v1/evidence/sbti': () => json(200, { latest: snapshot }) })
     renderAt('/evidence')
-    expect(await screen.findByRole('table', { name: 'Evidence sources' })).toHaveTextContent('16,335 companies')
+    expect(await screen.findByRole('table', { name: 'Outside evidence sources' })).toHaveTextContent('16,335 companies')
     expect(screen.queryByRole('button', { name: 'Fetch the latest SBTi file' })).not.toBeInTheDocument()
   })
 
@@ -124,7 +124,7 @@ describe('evidence', () => {
       'POST /api/v1/evidence/registries/eu/import': () => { fetched = true; return json(200, [snapshot, snapshot]) },
     })
     renderAt('/evidence')
-    const table = await screen.findByRole('table', { name: 'Evidence sources' })
+    const table = await screen.findByRole('table', { name: 'Outside evidence sources' })
     expect(await within(table).findByText('EU ETS operators')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Fetch the EU registry files' }))
     expect(await screen.findByText('Stored the EU verified emissions and operators files.')).toBeInTheDocument()
@@ -150,7 +150,7 @@ describe('evidence', () => {
     const suggested = await screen.findByRole('table', { name: 'Suggested account holders' })
     expect(within(suggested).getByText('Same company number')).toBeInTheDocument()
     await userEvent.click(within(suggested).getByRole('button', { name: 'Link to this company' }))
-    const years = await screen.findByRole('table', { name: 'Verified emissions' })
+    const years = await screen.findByRole('table', { name: 'Verified emissions by year' })
     expect(years).toHaveTextContent('1,852,874')
     expect(within(screen.getByRole('table', { name: 'Linked account holders' })).getByRole('button', { name: 'Unlink' })).toBeInTheDocument()
   })
@@ -172,10 +172,10 @@ describe('evidence', () => {
     })
     renderAt('/companies/c1')
     await userEvent.click(await screen.findByRole('button', { name: 'Find rulings' }))
-    const found = await screen.findByRole('table', { name: 'Rulings found' })
+    const found = await screen.findByRole('table', { name: 'Rulings and cases found in the search' })
     expect(within(found).getByText('Upheld')).toHaveClass('tone-bad')
     await userEvent.click(within(found).getByRole('button', { name: 'About this company' }))
-    const linkedTable = await screen.findByRole('table', { name: 'Linked rulings' })
+    const linkedTable = await screen.findByRole('table', { name: 'Rulings and cases linked to this company' })
     expect(within(linkedTable).getByRole('link', { name: 'Tesco Stores Ltd t/a Tesco' })).toHaveAttribute('href', hit.url)
     expect(screen.queryByRole('button', { name: 'About this company' })).not.toBeInTheDocument()
   })

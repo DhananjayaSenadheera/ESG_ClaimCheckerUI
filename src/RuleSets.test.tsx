@@ -28,7 +28,7 @@ it('lists each rule set with its version, source and rules', async () => {
   }]) })
   render_()
   const section = await screen.findByRole('region', { name: 'UK CMA Green Claims Code' })
-  expect(within(section).getByText('uk-cma-gcc@1.0+4d2f0c0e7352')).toBeInTheDocument()
+  expect(within(section).getByText('Version 1.0')).toBeInTheDocument()
   expect(within(section).getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://www.gov.uk/x')
   expect(within(section).getByText('GCC-1')).toBeInTheDocument()
   expect(within(section).getByText('The claim must match what the evidence shows.')).toBeInTheDocument()

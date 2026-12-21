@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import { ApiStatus } from './ApiStatus'
+import { ThemeSwitch } from './ThemeSwitch'
 import { NAV } from './nav'
 import { useSession } from '../auth/session'
 import { COMPANIES_CHANGED, useLoad, type CompanySummary } from '../api/companies'
@@ -55,7 +56,7 @@ export function Shell({ title, children, wide = false }: { title: string; childr
       <div className="main">
         <header className="topbar">
           <span>{title}</span>
-          <ApiStatus />
+          <span className="topbar-right"><ThemeSwitch /><ApiStatus /></span>
         </header>
         <main className={wide ? 'content wide' : 'content'}>{children}</main>
       </div>

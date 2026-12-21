@@ -39,7 +39,7 @@ export const STEPS = [
   { state: 'Queued', label: 'Waiting to start', hint: 'Up to three checks run at once; the rest wait their turn.' },
   { state: 'Extracting', label: 'Claude is reading the report', hint: 'Finds the claims and the evidence, page by page. A long report takes a few minutes.' },
   { state: 'Scoring', label: 'Checking the claims', hint: 'Code matches each claim to its evidence, runs the rules and seals the result.' },
-  { state: 'Explaining', label: 'Writing plain-words summaries', hint: 'Claude explains each finding; code rejects any number or wording the result does not back.' },
+  { state: 'Explaining', label: 'Writing summaries', hint: 'Claude explains each finding; code rejects any number or wording the result does not back.' },
   { state: 'Verifying', label: 'Verifying the summaries', hint: 'A separate Claude pass, with no tools, rereads every summary against its finding and flags anything not backed.' },
   { state: 'ReadyForSignOff', label: 'Ready', hint: 'The result is sealed and ready for review.' },
 ] as const

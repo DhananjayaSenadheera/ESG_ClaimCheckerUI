@@ -22,7 +22,7 @@ export function Companies() {
         <div className="empty">No companies yet.{editor ? ' Add the first one above.' : ' An analyst or admin can add them.'}</div>
       )}
       {load.state === 'ready' && load.data.length > 0 && (
-        <DataTable label="Companies" rows={load.data} rowKey={(c) => c.id} initialSort={{ key: 'name', dir: 'asc' }} columns={[
+        <DataTable label="Companies you are checking" rows={load.data} rowKey={(c) => c.id} initialSort={{ key: 'name', dir: 'asc' }} columns={[
           { key: 'name', header: 'Company', value: (c) => c.name, filter: 'text', cell: (c) => <Link className="link" to={`/companies/${c.id}`}>{c.name}</Link> },
           { key: 'sector', header: 'Sector', value: (c) => c.sector, filter: 'select', cell: (c) => c.sector ?? '—' },
           { key: 'country', header: 'Country', value: (c) => c.country, filter: 'select', cell: (c) => c.country ?? '—', width: '110px' },

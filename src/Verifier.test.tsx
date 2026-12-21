@@ -50,11 +50,11 @@ describe('step 3 verifier', () => {
     })
     renderAt('/checks/k1')
     const panel = await screen.findByRole('region', { name: 'Sign-off' })
-    expect(within(panel).getByRole('status')).toHaveTextContent('The verifier flagged 1 plain-words summary')
+    expect(within(panel).getByRole('status')).toHaveTextContent('The verifier flagged 1 summary')
     expect(within(panel).getByRole('button', { name: 'Sign off' })).toBeDisabled()
     expect(within(panel).getByRole('button', { name: 'Send back' })).toBeEnabled()
 
-    const table = screen.getByRole('table', { name: 'Claims' })
+    const table = screen.getByRole('table', { name: 'All claims found in the report' })
     expect(within(table).getByText('Flagged')).toBeInTheDocument()
     expect(within(table).getByText('Verified')).toBeInTheDocument()
     await userEvent.click(within(table).getByRole('button', { name: 'Show details for: Deliveries are carbon neutral.' }))
@@ -63,7 +63,7 @@ describe('step 3 verifier', () => {
     await userEvent.click(within(box).getByRole('button', { name: 'Remove this summary' }))
 
     // The check reloads and the sign-off box is rebuilt without the flag.
-    expect(await screen.findByText(/A reviewer removed the plain-words summary/)).toBeInTheDocument()
+    expect(await screen.findByText(/A reviewer removed the summary/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled())
     expect(within(screen.getByRole('region', { name: 'Sign-off' })).queryByRole('status')).toBeNull()
   })
@@ -74,7 +74,7 @@ describe('step 3 verifier', () => {
       'GET /api/v1/checks/k1/sign-off': () => json(200, { history: [], canDecide: false, whyNot: null }),
     })
     renderAt('/checks/k1')
-    const table = await screen.findByRole('table', { name: 'Claims' })
+    const table = await screen.findByRole('table', { name: 'All claims found in the report' })
     await userEvent.click(within(table).getByRole('button', { name: 'Show details for: Deliveries are carbon neutral.' }))
     expect(screen.getByRole('group', { name: 'Flagged summary' })).toHaveTextContent(FLAG)
     expect(screen.queryByRole('button', { name: 'Remove this summary' })).toBeNull()

@@ -13,7 +13,7 @@ export function SignOff() {
       {load.state === 'loading' && <p className="lead" role="status">Loading…</p>}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && (
-        <DataTable label="Waiting for sign-off" rows={load.data} rowKey={(r) => r.checkId} initialSort={{ key: 'started', dir: 'asc' }}
+        <DataTable label="Checks waiting for a reviewer" rows={load.data} rowKey={(r) => r.checkId} initialSort={{ key: 'started', dir: 'asc' }}
           empty="No checks are waiting for sign-off." columns={[
             { key: 'company', header: 'Company', value: (r) => r.company, filter: 'select', cell: (r) => <Link className="link" to={`/companies/${r.companyId}`}>{r.company}</Link> },
             { key: 'report', header: 'Report', value: (r) => r.report, filter: 'text', cell: (r) => `${r.report} (${r.year})` },

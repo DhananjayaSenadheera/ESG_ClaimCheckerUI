@@ -83,14 +83,14 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
 
   return (
     <div className="dt-wrap">
-      {tools && (
-        <div className="dt-toolbar">
-          <span className="dt-count" role="status">{filtering ? `Showing ${shown.length} of ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}</span>
-          {filtering && <button type="button" className="btn small" onClick={() => setFilters({})}>Clear filters</button>}
-          <span className="dt-spacer" />
-          <button type="button" className="btn small" aria-pressed={compact} onClick={() => setCompact((c) => !c)}>{compact ? 'Comfortable rows' : 'Compact rows'}</button>
-        </div>
-      )}
+      {/* Every table has a visible name, so people know what they are looking at. */}
+      <div className="dt-toolbar">
+        <span className="dt-title">{label}</span>
+        <span className="dt-count" role="status">{filtering ? `Showing ${shown.length} of ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}</span>
+        {tools && filtering && <button type="button" className="btn small" onClick={() => setFilters({})}>Clear filters</button>}
+        <span className="dt-spacer" />
+        {tools && <button type="button" className="btn small" aria-pressed={compact} onClick={() => setCompact((c) => !c)}>{compact ? 'Comfortable rows' : 'Compact rows'}</button>}
+      </div>
       <div className="dt-scroll">
         <table className={`dt${compact ? ' compact' : ''}`} aria-label={label}>
           <thead>

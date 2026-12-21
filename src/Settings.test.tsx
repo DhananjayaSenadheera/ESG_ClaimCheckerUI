@@ -34,7 +34,7 @@ describe('settings', () => {
       }),
     })
     renderAt('/settings')
-    const table = await screen.findByRole('table', { name: 'Limits' })
+    const table = await screen.findByRole('table', { name: 'Limits in force' })
     const row = within(table).getByText('People with an account or an open invite').closest('tr')!
     expect(row).toHaveTextContent('10')
     expect(row).toHaveTextContent('4')

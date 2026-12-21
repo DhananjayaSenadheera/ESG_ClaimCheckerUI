@@ -8,6 +8,10 @@ import '@fontsource/geist-mono/400.css'
 import './styles.css'
 import App from './App.tsx'
 import { SessionProvider } from './auth/SessionProvider'
+import { applyTheme, savedTheme } from './theme'
+
+// Before the first paint, so the page never flashes the wrong theme.
+applyTheme(savedTheme())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
