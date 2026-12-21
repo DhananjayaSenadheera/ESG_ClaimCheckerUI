@@ -17,6 +17,7 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
     if (key === 'GET /api/v1/companies') return json(200, [])
     if (key === 'GET /api/v1/evidence/registries' && !routes[key]) return json(200, [])
+    if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/rulings') && !routes[key]) return json(200, { linked: [] })
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/registries') && !routes[key]) return json(200, { hasData: false, linked: [], suggestions: [], years: [], notListedSchemes: [] })
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
@@ -152,6 +153,31 @@ describe('evidence', () => {
     const years = await screen.findByRole('table', { name: 'Verified emissions' })
     expect(years).toHaveTextContent('1,852,874')
     expect(within(screen.getByRole('table', { name: 'Linked account holders' })).getByRole('button', { name: 'Unlink' })).toBeInTheDocument()
+  })
+
+  it('finds ASA rulings for a company and links one about it', async () => {
+    let linked: unknown[] = []
+    const hit = { body: 'ASA', url: 'https://www.asa.org.uk/rulings/tesco-stores-ltd-g21-1128264-tesco-stores-ltd.html', title: 'Tesco Stores Ltd t/a Tesco',
+      outcome: 'Upheld', date: '08 June 2022', summary: 'Ads made misleading claims that Plant Chef products were better for the planet.', environmental: true }
+    fakeApi(['Analyst'], {
+      'GET /api/v1/companies/c1': () => json(200, company),
+      'GET /api/v1/companies/c1/sbti': () => json(200, { snapshot: null, decision: 'Undecided', record: null, decidedAt: null, suggestions: [] }),
+      'GET /api/v1/companies/c1/rulings': () => json(200, { linked }),
+      'GET /api/v1/companies/c1/rulings/search': () => json(200, [hit]),
+      'PUT /api/v1/companies/c1/rulings': (init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ url: hit.url, linked: true })
+        linked = [{ ...hit, outcome: 'Upheld', date: '08 June 2022', media: 'Television', retrievedAt: '2026-12-21T10:00:00Z' }]
+        return json(204)
+      },
+    })
+    renderAt('/companies/c1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Find rulings' }))
+    const found = await screen.findByRole('table', { name: 'Rulings found' })
+    expect(within(found).getByText('Upheld')).toHaveClass('tone-bad')
+    await userEvent.click(within(found).getByRole('button', { name: 'About this company' }))
+    const linkedTable = await screen.findByRole('table', { name: 'Linked rulings' })
+    expect(within(linkedTable).getByRole('link', { name: 'Tesco Stores Ltd t/a Tesco' })).toHaveAttribute('href', hit.url)
+    expect(screen.queryByRole('button', { name: 'About this company' })).not.toBeInTheDocument()
   })
 })
 

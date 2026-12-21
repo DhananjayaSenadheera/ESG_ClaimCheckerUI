@@ -4,7 +4,7 @@ import { DataTable } from '../components/DataTable'
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 
 const RELATION: Record<string, string> = { Supports: 'Supports', Contradicts: 'Contradicts', Partial: 'Partly' }
-const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', EtsRegistry: 'Emissions trading registry', Report: 'Report' }
+const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', EtsRegistry: 'Emissions trading registry', Asa: 'ASA ruling', Cma: 'CMA case', Report: 'Report' }
 const OUTCOME: Record<string, string> = { Met: 'Met', Failed: 'Failed', NotTestable: 'Not testable' }
 /** Failed rules first, then the ones that could not be tested. */
 const ORDER = ['Failed', 'NotTestable', 'Met']
