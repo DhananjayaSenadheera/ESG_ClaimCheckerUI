@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { stateLabel, startCheck, type CheckView } from '../api/checks'
 import { CompanySbti } from './CompanySbti'
 import { CompanyRegistries } from './CompanyRegistries'
+import { CompanyRulings } from './CompanyRulings'
 import { FilePicker } from '../components/FilePicker'
 import { api } from '../api/client'
 import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
@@ -44,6 +45,7 @@ export function CompanyPage() {
       )}
       <CompanySbti companyId={c.id} editor={editor} />
       <CompanyRegistries companyId={c.id} editor={editor} />
+      <CompanyRulings companyId={c.id} editor={editor} />
     </>
   )
 }

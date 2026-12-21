@@ -52,3 +52,20 @@ export const decideRegistry = (companyId: string, scheme: string, holderKey: str
 export const searchRegistries = (q: string) => api<RegistryHolder[]>(`/api/v1/evidence/registries/search?q=${encodeURIComponent(q)}`)
 
 export const schemeLabel = (s: string) => (s === 'UK' ? 'UK ETS' : 'EU ETS')
+
+export type RulingHit = { body: 'ASA' | 'CMA'; url: string; title: string; outcome: string | null; date: string | null; summary: string | null; environmental: boolean }
+export type Ruling = { body: 'ASA' | 'CMA'; url: string; title: string; outcome: string; date: string; media: string | null; summary: string | null; environmental: boolean; retrievedAt: string }
+
+export const searchRulings = (companyId: string, words?: string) =>
+  api<RulingHit[]>(`/api/v1/companies/${encodeURIComponent(companyId)}/rulings/search${words ? `?q=${encodeURIComponent(words)}` : ''}`)
+
+export const linkRuling = (companyId: string, url: string, linked: boolean) =>
+  api(`/api/v1/companies/${encodeURIComponent(companyId)}/rulings`, { method: 'PUT', body: { url, linked } })
+
+/** "Upheld" → bad, "Not upheld" → ok, undertakings/orders → bad, the rest neutral. */
+export const outcomeTone = (o: string | null) => {
+  const v = (o ?? '').toLowerCase()
+  if (v.startsWith('not upheld')) return 'ok'
+  if (v.startsWith('upheld') || v.includes('undertaking') || v.includes('order') || v.includes('enforcement')) return 'bad'
+  return 'none'
+}
