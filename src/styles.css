@@ -273,3 +273,7 @@ section > .dt-wrap { margin-bottom: 16px; }
 .flag-note { color: var(--bad); }
 .signoff-form .flag-note { margin: 0; }
 .flag-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Rule sets: a note on a law that is not a rule set. */
+.ruleset-note { margin-top: 24px; }
+.ruleset-note-body { margin: 0; padding: 12px 16px; line-height: 1.5; }

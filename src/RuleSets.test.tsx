@@ -32,6 +32,9 @@ it('lists each rule set with its version, source and rules', async () => {
   expect(within(section).getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://www.gov.uk/x')
   expect(within(section).getByText('GCC-1')).toBeInTheDocument()
   expect(within(section).getByText('The claim must match what the evidence shows.')).toBeInTheDocument()
+  const note = screen.getByRole('region', { name: 'Not a rule set: the EU Green Claims Directive' })
+  expect(note).toHaveTextContent('never adopted')
+  expect(within(note).getByRole('link', { name: 'Work programme 2027' })).toHaveAttribute('href', expect.stringContaining('commission-work-programme-2027'))
 })
 
 it('says so when the rule sets cannot be loaded', async () => {
