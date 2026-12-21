@@ -25,7 +25,7 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
 const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>)
 afterEach(() => vi.unstubAllGlobals())
 
-const claim = { page: 1, quote: 'q', claim: 'We are carbon neutral.', claimType: 'Offset', factLabel: 'Observed', verdict: 'PartlySupported', reason: 'r', explanation: null, evidence: [], rules: [] }
+const claim = { key: 'c0001', explanationCheck: null, page: 1, quote: 'q', claim: 'We are carbon neutral.', claimType: 'Offset', factLabel: 'Observed', verdict: 'PartlySupported', reason: 'r', explanation: null, evidence: [], rules: [] }
 const check = (state: string) => ({ id: 'k1', reportId: 'r1', state, startedAt: '2026-12-21T10:00:00Z', completedAt: '2026-12-21T10:05:00Z', failureReason: null,
   modelId: 'm', promptVersion: 'p', ruleSetVersions: [], replayHash: 'f'.repeat(64), claims: [claim] })
 

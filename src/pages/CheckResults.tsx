@@ -1,4 +1,6 @@
-import { VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
+import { useState } from 'react'
+import { canSignOff, removeExplanation, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
+import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
@@ -18,7 +20,13 @@ const pdfPage = (reportId: string, page: number) => `/api/v1/reports/${encodeURI
 type Row = { n: number; c: ClaimResult }
 
 /** Every claim of a finished check in the shared table; each row opens to its quote, evidence and rule tests. */
-export function CheckResults({ check }: { check: CheckView }) {
+/** How the verifier left a claim's summary: for the table's filter. */
+const summaryState = (c: ClaimResult) =>
+  c.explanationCheck?.removed ? 'Removed' : c.explanationCheck?.flag ? 'Flagged' : c.explanationCheck?.verified ? 'Verified' : c.explanation ? 'Not verified' : 'None'
+
+export function CheckResults({ check, onChanged }: { check: CheckView; onChanged?: () => void }) {
+  const { session } = useSession()
+  const reviewer = session.state === 'signed-in' && canSignOff(session.me.roles) && check.state === 'ReadyForSignOff'
   const rows: Row[] = check.claims.map((c, i) => ({ n: i + 1, c }))
   const failed = (c: ClaimResult) => c.rules.filter((r) => r.outcome === 'Failed').length
   return (
@@ -28,7 +36,7 @@ export function CheckResults({ check }: { check: CheckView }) {
         rows={rows}
         rowKey={(r) => String(r.n)}
         initialSort={{ key: 'page', dir: 'asc' }}
-        expand={(r) => <ClaimDetail claim={r.c} reportId={check.reportId} />}
+        expand={(r) => <ClaimDetail claim={r.c} reportId={check.reportId} checkId={check.id} canRemove={reviewer} onChanged={onChanged} />}
         expandLabel={(r) => `Show details for: ${r.c.claim}`}
         empty="The report has no environmental claims to check."
         columns={[
@@ -44,6 +52,10 @@ export function CheckResults({ check }: { check: CheckView }) {
           },
           { key: 'label', header: 'Fact label', value: (r) => r.c.factLabel, filter: 'select', width: '120px', cell: (r) => <span title={LABEL_HINT[r.c.factLabel]}>{r.c.factLabel}</span> },
           { key: 'evidence', header: 'Evidence', value: (r) => r.c.evidence.length, align: 'right', width: '96px', cell: (r) => r.c.evidence.length },
+          {
+            key: 'summary', header: 'Summary', value: (r) => summaryState(r.c), filter: 'select', width: '120px',
+            cell: (r) => { const s = summaryState(r.c); return s === 'Flagged' ? <span className="pill tone-bad">Flagged</span> : s === 'Verified' ? <span className="pill tone-ok">Verified</span> : <span className="form-hint">{s}</span> },
+          },
           { key: 'failed', header: 'Rules failed', value: (r) => failed(r.c), align: 'right', width: '110px', cell: (r) => failed(r.c) },
         ]}
       />
@@ -51,7 +63,21 @@ export function CheckResults({ check }: { check: CheckView }) {
   )
 }
 
-function ClaimDetail({ claim, reportId }: { claim: ClaimResult; reportId: string }) {
+function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
+  claim: ClaimResult; reportId: string; checkId: string; canRemove: boolean; onChanged?: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const flag = claim.explanationCheck?.flag
+
+  async function remove() {
+    setBusy(true); setError(null)
+    const res = await removeExplanation(checkId, claim.key)
+    setBusy(false)
+    if (!res.ok) { setError(res.error); return }
+    onChanged?.()
+  }
+
   return (
     <div className="claim-detail-body">
       <blockquote className="quote">“{claim.quote}”</blockquote>
@@ -59,9 +85,24 @@ function ClaimDetail({ claim, reportId }: { claim: ClaimResult; reportId: string
         <a className="link" href={pdfPage(reportId, claim.page)} target="_blank" rel="noopener">Open page {claim.page} of the report</a>
         <span className="form-hint"> · {claim.reason}</span>
       </p>
-      {claim.explanation
-        ? <p className="explain-box"><strong>In plain words.</strong> {claim.explanation}</p>
-        : <p className="form-hint">No plain-words explanation for this claim yet.</p>}
+      {claim.explanation && flag ? (
+        <div className="explain-box flagged" role="group" aria-label="Flagged summary">
+          <p><strong>In plain words.</strong> {claim.explanation}</p>
+          <p className="flag-note"><strong>Flagged by the verifier:</strong> {flag}</p>
+          {canRemove && (
+            <p className="flag-actions">
+              <button type="button" className="btn small" disabled={busy} onClick={() => void remove()}>Remove this summary</button>
+              <span className="form-hint">It will not be shown or exported. The verdict and evidence stay.</span>
+            </p>
+          )}
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </div>
+      ) : claim.explanation ? (
+        <p className="explain-box"><strong>In plain words.</strong> {claim.explanation}
+          {claim.explanationCheck?.verified && <span className="form-hint"> · Checked by the verifier.</span>}</p>
+      ) : claim.explanationCheck?.removed ? (
+        <p className="form-hint">A reviewer removed the plain-words summary after the verifier flagged it: {flag}</p>
+      ) : <p className="form-hint">No plain-words explanation for this claim yet.</p>}
 
       <h3 className="detail-title">Evidence</h3>
       {claim.evidence.length === 0 ? (

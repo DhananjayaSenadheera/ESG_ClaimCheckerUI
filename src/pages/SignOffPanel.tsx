@@ -7,7 +7,7 @@ import { DataTable } from '../components/DataTable'
 const when = (iso: string) => new Date(iso).toLocaleString()
 
 /** Sign-off on the check page: the decision box for reviewers, the history, and the PDF once signed off. */
-export function SignOffPanel({ checkId, state, onDecided }: { checkId: string; state: string; onDecided: () => void }) {
+export function SignOffPanel({ checkId, state, flags, onDecided }: { checkId: string; state: string; flags: number; onDecided: () => void }) {
   const { session } = useSession()
   const reviewer = session.state === 'signed-in' && canSignOff(session.me.roles)
   const [load, reload] = useLoad<SignOffState>(`/api/v1/checks/${encodeURIComponent(checkId)}/sign-off`)
@@ -47,11 +47,17 @@ export function SignOffPanel({ checkId, state, onDecided }: { checkId: string; s
         {state === 'ReadyForSignOff' && reviewer && !s.canDecide && <p className="form-hint">{s.whyNot}</p>}
         {state === 'ReadyForSignOff' && reviewer && s.canDecide && (
           <div className="signoff-form">
+            {flags > 0 && (
+              <p className="flag-note" role="status">
+                The verifier flagged {flags} plain-words {flags === 1 ? 'summary' : 'summaries'}. Open the claims marked “Flagged”, and remove each summary
+                before signing off, or send the check back.
+              </p>
+            )}
             <label className="field">Note for the record (required to send back)
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={4000} placeholder="For example: claim 3 needs the base year." />
             </label>
             <div className="signoff-actions">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void decide('SignedOff')}>Sign off</button>
+              <button type="button" className="btn primary" disabled={busy || flags > 0} onClick={() => void decide('SignedOff')}>Sign off</button>
               <button type="button" className="btn" disabled={busy} onClick={() => void decide('SentBack')}>Send back</button>
             </div>
           </div>

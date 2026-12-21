@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
 import { api } from './client'
 
+/** What the step 3 verifier found about a claim's explanation. */
+export type ExplanationCheck = { verified: boolean; flag: string | null; removed: boolean }
+
 export type ClaimResult = {
-  page: number; quote: string; claim: string; claimType: string; factLabel: string; verdict: string; reason: string
+  key: string; page: number; quote: string; claim: string; claimType: string; factLabel: string; verdict: string; reason: string
   /** Claude's plain-words summary, checked by code. Null until written, or when it did not pass the checks. */
   explanation: string | null
+  /** Null before the verifier has run. */
+  explanationCheck: ExplanationCheck | null
   evidence: { page: number | null; quote: string; relation: string; reason: string; source: string }[]
   rules: { ruleCode: string; outcome: string; reason: string }[]
 }
@@ -22,6 +27,7 @@ export const STEPS = [
   { state: 'Extracting', label: 'Claude is reading the report', hint: 'Finds the claims and the evidence, page by page. A long report takes a few minutes.' },
   { state: 'Scoring', label: 'Checking the claims', hint: 'Code matches each claim to its evidence, runs the rules and seals the result.' },
   { state: 'Explaining', label: 'Writing plain-words summaries', hint: 'Claude explains each finding; code rejects any number or wording the result does not back.' },
+  { state: 'Verifying', label: 'Verifying the summaries', hint: 'A separate Claude pass, with no tools, rereads every summary against its finding and flags anything not backed.' },
   { state: 'ReadyForSignOff', label: 'Ready', hint: 'The result is sealed and ready for review.' },
 ] as const
 
@@ -83,5 +89,11 @@ export type AwaitingSignOff = { checkId: string; companyId: string; company: str
 
 export const decideSignOff = (checkId: string, decision: 'SignedOff' | 'SentBack', note: string) =>
   api(`/api/v1/checks/${encodeURIComponent(checkId)}/sign-off`, { method: 'POST', body: { decision, note: note.trim() || null } })
+
+export const removeExplanation = (checkId: string, claimKey: string) =>
+  api(`/api/v1/checks/${encodeURIComponent(checkId)}/claims/${encodeURIComponent(claimKey)}/remove-explanation`, { method: 'POST' })
+
+/** Flagged explanations still shown: sign-off waits until there are none. */
+export const openFlags = (claims: ClaimResult[]) => claims.filter((c) => c.explanationCheck?.flag && c.explanation).length
 
 export const canSignOff = (roles: string[]) => roles.includes('Admin') || roles.includes('Reviewer')

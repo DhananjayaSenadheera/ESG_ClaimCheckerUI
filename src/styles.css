@@ -265,3 +265,11 @@ section > .dt-wrap { margin-bottom: 16px; }
 .field textarea { font: inherit; font-weight: 400; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; background: var(--surface); color: var(--text); resize: vertical; }
 .field textarea:hover { border-color: var(--line-strong); }
 .field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Step 3 verifier: a flagged plain-words summary. */
+.explain-box.flagged { border-color: var(--bad); background: #fdf6f5; }
+.explain-box.flagged > p { margin: 0 0 8px; }
+.explain-box.flagged > p:last-child { margin-bottom: 0; }
+.flag-note { color: var(--bad); }
+.signoff-form .flag-note { margin: 0; }
+.flag-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
