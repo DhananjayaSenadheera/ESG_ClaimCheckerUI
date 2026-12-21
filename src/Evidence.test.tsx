@@ -16,6 +16,8 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     const key = `${init?.method ?? 'GET'} ${url}`
     if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
     if (key === 'GET /api/v1/companies') return json(200, [])
+    if (key === 'GET /api/v1/evidence/registries' && !routes[key]) return json(200, [])
+    if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/registries') && !routes[key]) return json(200, { hasData: false, linked: [], suggestions: [], years: [], notListedSchemes: [] })
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
     return h(init)
@@ -44,7 +46,7 @@ describe('evidence', () => {
     expect(table).toHaveTextContent('Not fetched yet')
     await userEvent.click(screen.getByRole('button', { name: 'Fetch the latest SBTi file' }))
     expect(await screen.findByText('Stored 16,335 companies from the SBTi file.')).toBeInTheDocument()
-    expect(await within(table).findByText('16,335')).toBeInTheDocument()
+    expect(await within(table).findByText('16,335 companies')).toBeInTheDocument()
   })
 
   it('shows an import error and hides the controls from non-admins', async () => {
@@ -60,7 +62,7 @@ describe('evidence', () => {
   it('viewers see the source but cannot fetch', async () => {
     fakeApi(['Viewer'], { 'GET /api/v1/evidence/sbti': () => json(200, { latest: snapshot }) })
     renderAt('/evidence')
-    expect(await screen.findByRole('table', { name: 'Evidence sources' })).toHaveTextContent('16,335')
+    expect(await screen.findByRole('table', { name: 'Evidence sources' })).toHaveTextContent('16,335 companies')
     expect(screen.queryByRole('button', { name: 'Fetch the latest SBTi file' })).not.toBeInTheDocument()
   })
 
@@ -111,4 +113,45 @@ describe('evidence', () => {
     const empty = await screen.findByText(/No SBTi data yet/)
     expect(within(empty).getByRole('link', { name: 'Evidence' })).toHaveAttribute('href', '/evidence')
   })
+
+  it('lets an admin fetch the registries, and shows each file', async () => {
+    let fetched = false
+    const reg = (source: string, scheme: string) => ({ scheme, source, latest: fetched ? { ...snapshot, rows: 25192 } : null })
+    fakeApi(['Admin'], {
+      'GET /api/v1/evidence/sbti': () => json(200, { latest: snapshot }),
+      'GET /api/v1/evidence/registries': () => json(200, [reg('EU ETS verified emissions', 'EU'), reg('EU ETS operators', 'EU'), reg('UK ETS compliance report', 'UK')]),
+      'POST /api/v1/evidence/registries/eu/import': () => { fetched = true; return json(200, [snapshot, snapshot]) },
+    })
+    renderAt('/evidence')
+    const table = await screen.findByRole('table', { name: 'Evidence sources' })
+    expect(await within(table).findByText('EU ETS operators')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fetch the EU registry files' }))
+    expect(await screen.findByText('Stored the EU verified emissions and operators files.')).toBeInTheDocument()
+    expect(await within(table).findAllByText('25,192 installations')).toHaveLength(2)
+  })
+
+  it('links a suggested registry account holder and shows verified emissions by year', async () => {
+    let linked = false
+    const shell = { scheme: 'EU', holderKey: 'shell uk', holder: 'Shell UK Limited', sites: 13, country: 'GB', byRegistrationNumber: true }
+    fakeApi(['Analyst'], {
+      'GET /api/v1/companies/c1': () => json(200, company),
+      'GET /api/v1/companies/c1/sbti': () => json(200, { snapshot: null, decision: 'Undecided', record: null, decidedAt: null, suggestions: [] }),
+      'GET /api/v1/companies/c1/registries': () => json(200, linked
+        ? { hasData: true, linked: [shell], suggestions: [], years: [{ scheme: 'EU', year: 2019, tonnes: 1852874, sites: 12 }], notListedSchemes: [] }
+        : { hasData: true, linked: [], suggestions: [shell], years: [], notListedSchemes: [] }),
+      'PUT /api/v1/companies/c1/registries': (init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ scheme: 'EU', holderKey: 'shell uk', linked: true })
+        linked = true
+        return json(204)
+      },
+    })
+    renderAt('/companies/c1')
+    const suggested = await screen.findByRole('table', { name: 'Suggested account holders' })
+    expect(within(suggested).getByText('Same company number')).toBeInTheDocument()
+    await userEvent.click(within(suggested).getByRole('button', { name: 'Link to this company' }))
+    const years = await screen.findByRole('table', { name: 'Verified emissions' })
+    expect(years).toHaveTextContent('1,852,874')
+    expect(within(screen.getByRole('table', { name: 'Linked account holders' })).getByRole('button', { name: 'Unlink' })).toBeInTheDocument()
+  })
 })
+

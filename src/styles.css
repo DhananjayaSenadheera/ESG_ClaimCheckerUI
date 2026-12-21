@@ -251,3 +251,8 @@ th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .select-option.selected { color: var(--accent); font-weight: 500; }
 .dt thead .select { min-width: 90px; }
 .dt thead .select-button { text-transform: none; letter-spacing: 0; font-family: var(--font-sans); font-weight: 400; color: var(--text); }
+
+.badge { margin-left: 8px; font-size: 11px; }
+.registry-search { margin-top: 16px; }
+.detail-title + .dt-wrap, .detail-title + .form-hint { margin-top: 0; }
+section > .dt-wrap { margin-bottom: 16px; }
