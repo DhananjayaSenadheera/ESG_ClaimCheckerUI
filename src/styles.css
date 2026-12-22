@@ -331,7 +331,7 @@ section > .dt-wrap { margin-bottom: 16px; }
 .ruleset-note-body { margin: 0; padding: 12px 16px; line-height: 1.5; }
 
 /* Claim scores and the "Fix this first" list. */
-.fix-first { margin: 24px 0; }
+.fix-first, .carbon-claims { margin: 24px 0; }
 .fix-sub { display: block; margin-top: 2px; }
 .rank { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #fff; background: var(--neutral-strong); }
 .rank.band-High { background: var(--bad); }
@@ -672,7 +672,7 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
   .inline-form > .field, .inline-form > .btn { flex: 1 1 100%; min-width: 0; }
   .card-head { flex-wrap: wrap; gap: 4px 12px; }
   .tally-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .fix-first .claim-text { min-width: 200px; }
+  .fix-first .claim-text, .carbon-claims .claim-text { min-width: 200px; }
   .compare-kinds > :last-child { grid-column: 1 / -1; }
   .check-right { height: calc(100dvh - 60px); }
   .recent li { flex-wrap: wrap; gap: 4px 10px; }

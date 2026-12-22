@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { canSignOff, removeExplanation, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
+import { canSignOff, claimTypeLabel, OUTCOME, removeExplanation, RULE_ORDER, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { PageLink } from './PageLink'
@@ -10,9 +10,6 @@ const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label
 
 const RELATION: Record<string, string> = { Supports: 'Supports', Contradicts: 'Contradicts', Partial: 'Partly' }
 const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', EtsRegistry: 'Emissions trading registry', Asa: 'ASA ruling', Cma: 'CMA case', Report: 'Report' }
-const OUTCOME: Record<string, string> = { Met: 'Met', Failed: 'Failed', NotTestable: 'Not testable' }
-/** Failed rules first, then the ones that could not be tested. */
-const ORDER = ['Failed', 'NotTestable', 'Met']
 const LABEL_HINT: Record<string, string> = {
   Observed: 'Read from the report: the quote was found on its page.',
   Inferred: 'The quote could not be found on its page, so the claim is not treated as read from the report.',
@@ -49,7 +46,7 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
             cell: (r) => <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} className="claim-text claim-open">{r.c.claim}</PageLink>,
           },
           { key: 'page', header: 'Page', value: (r) => r.c.page, align: 'right', width: '64px', cell: (r) => <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} /> },
-          { key: 'type', header: 'Type', value: (r) => r.c.claimType, filter: 'select', width: '120px', cell: (r) => r.c.claimType },
+          { key: 'type', header: 'Type', value: (r) => claimTypeLabel(r.c), filter: 'select', width: '160px', cell: (r) => claimTypeLabel(r.c) },
           {
             key: 'verdict', header: 'Verdict', value: (r) => r.c.verdict, filter: 'select', optionLabel: verdictLabel, width: '160px',
             cell: (r) => <span className={`pill v-${r.c.verdict}`}>{verdictLabel(r.c.verdict)}</span>,
@@ -140,7 +137,7 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
       <DataTable
         label="How this claim did on each rule"
         tools={false}
-        rows={[...claim.rules].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome))}
+        rows={[...claim.rules].sort((a, b) => RULE_ORDER.indexOf(a.outcome) - RULE_ORDER.indexOf(b.outcome))}
         rowKey={(r) => r.ruleCode}
         columns={[
           { key: 'code', header: 'Rule', width: '90px', cell: (r) => <span className="hash">{r.ruleCode}</span> },
