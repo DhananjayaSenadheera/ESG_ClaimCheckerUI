@@ -1,5 +1,5 @@
 /** Small JSON client for the API. Same-origin only; the session cookie rides along automatically. */
-export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string }
+export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string; problems?: string[] }
 
 const FALLBACK: Record<number, string> = {
   0: 'Could not reach the server. Check your connection and try again.',
@@ -30,10 +30,12 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   try { json = text ? JSON.parse(text) : undefined } catch { /* not JSON */ }
 
   if (res.ok) return { ok: true, status: res.status, data: json as T }
-  const message = (json as { error?: unknown } | undefined)?.error
+  const { error: message, problems } = (json ?? {}) as { error?: unknown; problems?: unknown }
   return {
     ok: false,
     status: res.status,
     error: typeof message === 'string' ? message : FALLBACK[res.status] ?? `Something went wrong (${res.status}). Try again.`,
+    // Several things to fix at once, such as the rows of an uploaded file.
+    ...(Array.isArray(problems) && problems.length > 1 ? { problems: problems.map(String) } : {}),
   }
 }

@@ -6,6 +6,7 @@ import { Companies } from './pages/Companies'
 import { CheckPage } from './pages/CheckPage'
 import { Compare } from './pages/Compare'
 import { Checks } from './pages/Checks'
+import { CompanyEsg } from './pages/CompanyEsg'
 import { CompanyPage } from './pages/CompanyPage'
 import { Evidence } from './pages/Evidence'
 import { Home } from './pages/Home'
@@ -23,6 +24,7 @@ export default function App() {
       <Route path="/" element={<RequireSession><Shell title="Home"><Home /></Shell></RequireSession>} />
       <Route path="/companies" element={<RequireSession><Shell title="Companies"><Companies /></Shell></RequireSession>} />
       <Route path="/companies/:id" element={<RequireSession><Shell title="Company"><CompanyPage /></Shell></RequireSession>} />
+      <Route path="/companies/:id/esg" element={<RequireSession><Shell title="ESG score"><CompanyEsg /></Shell></RequireSession>} />
       <Route path="/checks" element={<RequireSession><Shell title="Checks"><Checks /></Shell></RequireSession>} />
       <Route path="/compare" element={<RequireSession><Shell title="Compare"><Compare /></Shell></RequireSession>} />
       <Route path="/checks/:id" element={<RequireSession><Shell title="Check" wide><CheckPage /></Shell></RequireSession>} />
