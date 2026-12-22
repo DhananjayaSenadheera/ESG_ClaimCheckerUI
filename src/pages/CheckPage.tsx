@@ -33,7 +33,12 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   usePageTitle(ready?.subject ? `${ready.subject.company} check` : 'Check')
   const [focus, setFocus] = useState<Focus | null>(null)
   const openClaim = useCallback((key: string | null, page: number) => setFocus((f) => ({ key, page, nonce: (f?.nonce ?? 0) + 1 })), [])
-  const viewer = useMemo(() => ({ focus, openClaim: (key: string, page: number) => openClaim(key, page), openPage: (page: number) => openClaim(null, page) }), [focus, openClaim])
+  const pane = useRef<HTMLElement>(null)
+  const reveal = useCallback(() => {
+    const is = (query: string) => window.matchMedia?.(query).matches ?? false
+    if (is('(max-width: 1100px)')) pane.current?.scrollIntoView({ block: 'start', behavior: is('(prefers-reduced-motion: reduce)') ? 'auto' : 'smooth' })
+  }, [])
+  const viewer = useMemo(() => ({ focus, openClaim: (key: string, page: number) => openClaim(key, page), openPage: (page: number) => openClaim(null, page), reveal }), [focus, openClaim, reveal])
   // n / p: next and previous claim on the "Fix this first" list, opened in the report pane.
   const claimsForKeys = load.state === 'ready' ? load.data.claims : null
   useEffect(() => {
@@ -143,7 +148,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
       {done && check.claims.length === 0 && <div className="empty">The report has no environmental claims to check.</div>}
       </div>
       {showReport && (
-        <aside className="check-right" aria-label="Report pane">
+        <aside ref={pane} className="check-right" aria-label="Report pane">
           <ReportViewer check={check} focus={focus} onSelect={openClaim} />
         </aside>
       )}
