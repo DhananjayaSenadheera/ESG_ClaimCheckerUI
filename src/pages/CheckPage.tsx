@@ -9,6 +9,7 @@ import { typing } from '../components/shortcutKeys'
 import { ReportViewer } from './ReportViewer'
 import { ViewerContext, type Focus } from './viewerContext'
 import { SignOffPanel } from './SignOffPanel'
+import { ReportCoverage } from './ReportCoverage'
 import { Loading } from '../components/Loading'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
@@ -162,6 +163,7 @@ function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void
       <p className="form-hint">The result is sealed, so it can be replayed and checked later. Open a claim to see its quote, evidence and rule tests.</p>
       <FixFirst check={check} />
       <CheckResults check={check} onChanged={onChanged} />
+      <ReportCoverage reportId={check.reportId} />
     </>
   )
 }
