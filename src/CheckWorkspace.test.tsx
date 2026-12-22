@@ -76,6 +76,21 @@ describe('check workspace', () => {
     expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.') // number 1 is marked before anything is opened
   })
 
+  it('moves the report to the claim when its details are opened, and when its words are clicked', async () => {
+    open()
+    const pane = await screen.findByRole('complementary', { name: 'Report pane' })
+    await within(pane).findByText('Page 9 of 10')
+    const table = screen.getByRole('table', { name: 'All claims found in the report' })
+    const details = within(table).getByRole('button', { name: 'Show details for: Low risk claim.' })
+    await userEvent.click(details)
+    expect(within(pane).getByText('Page 3 of 10')).toBeInTheDocument()
+    await userEvent.click(within(table).getByRole('button', { name: 'High risk claim.' }))
+    expect(within(pane).getByText('Page 9 of 10')).toBeInTheDocument()
+    await userEvent.click(details) // closing the details leaves the report where it is
+    expect(within(pane).getByText('Page 9 of 10')).toBeInTheDocument()
+    expect(document.title).toBe('Tesco PLC check · ESG Claim Checker')
+  })
+
   it('opens a claim from the tables on its page, with the claim shown, and zooms', async () => {
     open()
     const pane = await screen.findByRole('complementary', { name: 'Report pane' })

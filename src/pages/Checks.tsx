@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { startCheck } from '../api/checks'
+import { startCheck, stateLabel, type CheckListItem } from '../api/checks'
 import { canEdit, useLoad, type CompanyDetail, type CompanySummary } from '../api/companies'
 import { useSession } from '../auth/session'
 import { Select } from '../components/Select'
+import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 
 /** Start a check: pick a company, then one of its reports. Uploading stays on the company page. */
@@ -17,7 +18,7 @@ export function Checks() {
     <>
       <h1 className="title">Checks</h1>
       <p className="lead">A check reads a company report, finds its environmental claims and tests each one against its evidence and the rules.</p>
-      {!editor && <div className="empty">Only analysts and admins can start checks. Open a check from its company's page to see it.</div>}
+      {!editor && <div className="empty">Only analysts and admins can start checks. You can open any check from the list below.</div>}
       {editor && companies.state === 'loading' && <Loading label="Loading companies…" kind="inline" />}
       {editor && companies.state === 'error' && <p className="form-error" role="alert">{companies.error}</p>}
       {editor && companies.state === 'ready' && (companies.data.length === 0
@@ -31,7 +32,31 @@ export function Checks() {
             {companyId && <ReportPicker key={companyId} companyId={companyId} />}
           </section>
         ))}
+      <PastChecks />
     </>
+  )
+}
+
+/** Every check so far, newest first: running, failed and finished. */
+function PastChecks() {
+  const [checks] = useLoad<CheckListItem[]>('/api/v1/checks')
+  if (checks.state === 'loading') return <Loading label="Loading checks…" kind="table" />
+  if (checks.state === 'error') return <p className="form-error" role="alert">{checks.error}</p>
+  return (
+    <DataTable<CheckListItem>
+      label="All checks"
+      rows={checks.data}
+      rowKey={(c) => c.checkId}
+      initialSort={{ key: 'started', dir: 'desc' }}
+      empty="No checks yet. Start the first one above."
+      columns={[
+        { key: 'company', header: 'Company', value: (c) => c.company, filter: 'select', width: '180px', cell: (c) => <Link className="link" to={`/companies/${c.companyId}`}>{c.company}</Link> },
+        { key: 'report', header: 'Report', value: (c) => `${c.report} (${c.year})`, filter: 'text', cell: (c) => <Link className="link" to={`/checks/${c.checkId}`}>{c.report} ({c.year})</Link> },
+        { key: 'state', header: 'Status', value: (c) => c.state, filter: 'select', optionLabel: stateLabel, width: '210px', cell: (c) => <span className={`pill check-state s-${c.state}`}>{stateLabel(c.state)}</span> },
+        { key: 'claims', header: 'Claims', value: (c) => c.claims, align: 'right', width: '90px', cell: (c) => c.claims },
+        { key: 'started', header: 'Started', value: (c) => Date.parse(c.startedAt), width: '190px', cell: (c) => new Date(c.startedAt).toLocaleString() },
+      ]}
+    />
   )
 }
 

@@ -1,5 +1,6 @@
 /** Every keyboard shortcut, as shown in the help panel. */
 export const SHORTCUTS: { keys: string[]; what: string }[] = [
+  { keys: ['⌘ K', 'Ctrl K'], what: 'Search pages, companies and checks' },
   { keys: ['g', 'h'], what: 'Go to the dashboard' },
   { keys: ['g', 'c'], what: 'Go to checks' },
   { keys: ['g', 'o'], what: 'Go to companies' },
@@ -12,6 +13,9 @@ export const SHORTCUTS: { keys: string[]; what: string }[] = [
   { keys: ['←', '→'], what: 'Report pane: previous and next page (when the page has focus)' },
   { keys: ['?'], what: 'Show this list' },
 ]
+
+/** Fired to open the search box from anywhere. */
+export const OPEN_SEARCH = 'cc:open-search'
 
 export const GO: Record<string, string> = { h: '/', c: '/checks', o: '/companies', m: '/compare', s: '/sign-off' }
 

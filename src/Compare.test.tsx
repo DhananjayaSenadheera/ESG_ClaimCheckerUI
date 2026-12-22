@@ -47,6 +47,26 @@ describe('compare checks', () => {
     expect(by('a3')).toBe('Dropped')
   })
 
+  it('does not call a score that only one check has a change', () => {
+    const [x] = compareClaims([claim('a', 1, 'We cut waste by half.', 'Supported', null)], [claim('b', 1, 'We cut waste by half.', 'Supported', 20)])
+    expect(x.kind).toBe('Same')
+  })
+
+  it('says when a check has no scores instead of comparing bands with zero', async () => {
+    const view = (id: string, claims: unknown[]) => ({ id, reportId: 'r', state: 'SignedOff', startedAt: '2026-12-21T10:00:00Z', completedAt: null, failureReason: null,
+      modelId: 'm', promptVersion: 'p', ruleSetVersions: [], replayHash: 'f', claims, subject: null })
+    fakeApi({
+      'GET /api/v1/companies': () => json(200, []),
+      'GET /api/v1/companies/c1/checks': () => json(200, []),
+      'GET /api/v1/checks/k1': () => json(200, view('k1', [claim('a', 1, 'We cut waste by half.', 'Supported', null)])),
+      'GET /api/v1/checks/k2': () => json(200, view('k2', [claim('b', 1, 'We cut waste by half.', 'Supported', 45)])),
+    })
+    render(<MemoryRouter initialEntries={['/compare?company=c1&a=k1&b=k2']}><SessionProvider><App /></SessionProvider></MemoryRouter>)
+    expect(await screen.findByText(/The earlier check has no scores/)).toBeInTheDocument()
+    const row = screen.getByRole('rowheader', { name: 'Risk band: Medium' }).closest('tr')!
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['—', '1', '—'])
+  })
+
   it('shows two checks of a company side by side', async () => {
     const view = (id: string, claims: unknown[], year: number) => ({ id, reportId: `r-${id}`, state: 'SignedOff', startedAt: '2026-12-21T10:00:00Z', completedAt: null, failureReason: null,
       modelId: 'm', promptVersion: 'p', ruleSetVersions: [], replayHash: 'f', claims, subject: { companyId: 'c1', company: 'Tesco PLC', report: 'Sustainability report', year } })

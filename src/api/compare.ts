@@ -35,7 +35,8 @@ export function compareClaims(a: ClaimResult[], b: ClaimResult[]): ClaimChange[]
     usedA.add(i); usedB.add(j)
     const ca = a[i], cb = b[j]
     const kind: ChangeKind = ca.verdict !== cb.verdict ? 'Verdict changed'
-      : (ca.score?.value ?? null) !== (cb.score?.value ?? null) || (ca.score?.band ?? null) !== (cb.score?.band ?? null) ? 'Score changed' : 'Same'
+      // A score that only one check has is not a change: the other check was made without scoring.
+      : ca.score && cb.score && (ca.score.value !== cb.score.value || ca.score.band !== cb.score.band) ? 'Score changed' : 'Same'
     out.push({ kind, a: ca, b: cb })
   }
   b.forEach((c, j) => { if (!usedB.has(j)) out.push({ kind: 'New', a: null, b: c }) })

@@ -30,7 +30,12 @@ export type CheckView = {
   modelId: string; promptVersion: string; ruleSetVersions: string[]; replayHash: string | null; claims: ClaimResult[]
   /** What was checked: the company and the report. Missing on older API responses. */
   subject?: { companyId: string; company: string; report: string; year: number } | null
+  /** The step a failed check stopped at. Null unless it failed; missing on older API responses. */
+  failedStep?: string | null
 }
+
+/** Any check, running, failed or finished, for lists and search. */
+export type CheckListItem = { checkId: string; companyId: string; company: string; report: string; year: number; state: string; startedAt: string; claims: number }
 
 export type CheckProgress = { id: string; state: string; failureReason: string | null; replayHash: string | null; finished: boolean }
 

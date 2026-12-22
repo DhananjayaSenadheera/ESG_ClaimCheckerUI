@@ -20,7 +20,7 @@ export function RuleSets() {
             <span>Version {s.versionId.split('@')[1]?.split('+')[0] ?? s.versionId}</span>
             {' · '}<a className="link" href={s.source} target="_blank" rel="noopener noreferrer">Source</a>
           </p>
-          <DataTable label={s.title} rows={s.rules} rowKey={(r) => r.code} columns={[
+          <DataTable label={`Rules in this set (${s.name})`} rows={s.rules} rowKey={(r) => r.code} columns={[
             { key: 'code', header: 'Code', value: (r) => r.code, cell: (r) => <span className="hash">{r.code}</span>, width: '90px' },
             { key: 'title', header: 'Rule', value: (r) => r.title, filter: 'text', cell: (r) => r.title, width: '30%' },
             { key: 'description', header: 'What it checks', value: (r) => r.description, filter: 'text', cell: (r) => r.description },

@@ -60,6 +60,8 @@ function Comparison({ a, b }: { a: string; b: string }) {
   const A = la.data, B = lb.data
   const count = (c: CheckView, v: string) => c.claims.filter((x) => x.verdict === v).length
   const band = (c: CheckView, x: string) => c.claims.filter((y) => y.score?.band === x).length
+  const scored = (c: CheckView) => c.claims.some((y) => y.score)
+  const unscored = [!scored(A) && A.claims.length > 0 && 'earlier', !scored(B) && B.claims.length > 0 && 'later'].filter(Boolean)
   const kinds = Object.fromEntries(KIND_ORDER.map((k) => [k, changes.filter((c) => c.kind === k).length])) as Record<ChangeKind, number>
   const rows = [...changes].sort((x, y) => KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind))
   return (
@@ -84,10 +86,12 @@ function Comparison({ a, b }: { a: string; b: string }) {
                 <Delta d={count(B, v.verdict) - count(A, v.verdict)} good={v.verdict === 'Supported' ? 'up' : v.verdict === 'Contradicted' || v.verdict === 'NotSupported' ? 'down' : undefined} /></tr>
             ))}
             {BANDS.map((x) => (
-              <tr key={x}><th scope="row">Risk band: {x}</th><td className="side-earlier">{band(A, x)}</td><td className="side-later">{band(B, x)}</td><Delta d={band(B, x) - band(A, x)} good={x === 'Low' ? 'up' : 'down'} /></tr>
+              <tr key={x}><th scope="row">Risk band: {x}</th><td className="side-earlier">{scored(A) ? band(A, x) : '—'}</td><td className="side-later">{scored(B) ? band(B, x) : '—'}</td>
+                {scored(A) && scored(B) ? <Delta d={band(B, x) - band(A, x)} good={x === 'Low' ? 'up' : 'down'} /> : <td className="delta">—</td>}</tr>
             ))}
           </tbody>
         </table>
+        {unscored.length > 0 && <p className="form-hint compare-note">{unscored.length === 2 ? 'Neither check has scores' : `The ${unscored[0]} check has no scores`}, so scores and risk bands are not compared.</p>}
       </section>
       <DataTable<ClaimChange>
         label="How each claim changed"

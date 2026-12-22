@@ -148,7 +148,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
         <PageGrid pdf={pdf} pages={load.data.pages} info={pageInfo} current={page}
           onPick={(p) => { setShowPages(false); go(p) }} />
       )}
-      <div className="viewer-area" ref={area} hidden={showPages} tabIndex={0} aria-label={`Page ${page} of the report`}
+      <div className="viewer-area" ref={area} hidden={showPages} tabIndex={0} role="region" aria-label={`Page ${page} of the report`}
         onKeyDown={(e) => {
           if (e.key === '+' || e.key === '=') setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)])
           else if (e.key === '-') setZoom(ZOOMS[Math.max(0, zoomIndex - 1)])
