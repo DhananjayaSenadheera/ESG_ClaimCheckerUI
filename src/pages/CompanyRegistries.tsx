@@ -4,6 +4,7 @@ import { useLoad } from '../api/companies'
 import { decideRegistry, schemeLabel, searchRegistries, type CompanyRegistries as View, type RegistryHolder } from '../api/evidence'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
+import { Ownership } from './Ownership'
 
 /** The company's accounts in the EU and UK emissions trading registries, and their verified emissions by year. */
 export function CompanyRegistries({ companyId, editor }: { companyId: string; editor: boolean }) {
@@ -39,6 +40,7 @@ export function CompanyRegistries({ companyId, editor }: { companyId: string; ed
       { key: 'holder', header: 'Account holder', cell: (h) => <>{h.holder}{h.byRegistrationNumber && <span className="pill tone-ok badge">Same company number</span>}</> },
       { key: 'sites', header: 'Sites', align: 'right', cell: (h) => h.sites, width: '80px' },
       { key: 'country', header: 'Country', cell: (h) => h.country ?? '—', width: '90px' },
+      { key: 'owner', header: 'Owner, from GLEIF', width: '34%', cell: (h) => <Ownership companyId={companyId} holder={h.holder} country={h.country} /> },
       ...(editor ? [{
         key: 'act', header: '', width: '170px',
         cell: (h: RegistryHolder) => action === 'link'
@@ -51,7 +53,8 @@ export function CompanyRegistries({ companyId, editor }: { companyId: string; ed
   return (
     <section aria-label="Emissions trading registries">
       {header}
-      <p className="form-hint">Verified emissions of the company's regulated sites. Checks compare them with the Scope 1 figures in its reports.</p>
+      <p className="form-hint">Verified emissions of the company's regulated sites. Checks compare them with the Scope 1 figures in its reports.
+        Each account holder's owner is looked up in GLEIF, the global company register, so you can see whether it belongs to this company before linking it.</p>
       <h3 className="detail-title">Linked account holders</h3>
       {v.linked.length === 0 ? <p className="form-hint">None linked yet.</p> : holders(v.linked, 'Linked account holders', 'unlink')}
 
