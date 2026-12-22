@@ -2,14 +2,13 @@ import { useState } from 'react'
 import { canSignOff, claimTypeLabel, OUTCOME, removeExplanation, RULE_ORDER, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
+import { RELATION, SOURCE } from './proofTrail'
 import { PageLink } from './PageLink'
 import { useViewer } from './viewerContext'
 import { BandPills, ScoreValue } from './FixFirst'
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 
-const RELATION: Record<string, string> = { Supports: 'Supports', Contradicts: 'Contradicts', Partial: 'Partly' }
-const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', EtsRegistry: 'Emissions trading registry', OffsetRegistry: 'Carbon offset registries', Asa: 'ASA ruling', Cma: 'CMA case', Report: 'Report' }
 const LABEL_HINT: Record<string, string> = {
   Observed: 'Read from the report: the quote was found on its page.',
   Inferred: 'The quote could not be found on its page, so the claim is not treated as read from the report.',
@@ -124,7 +123,7 @@ function ClaimDetail({ claim, reportId, checkId, canRemove, onChanged }: {
                 <p className="evidence-quote">“{e.quote}”</p>
                 <p className="form-hint">{e.reason}{' '}
                   {e.page !== null
-                    ? <PageLink reportId={reportId} page={e.page}>Page {e.page}</PageLink>
+                    ? <PageLink reportId={reportId} page={e.page} claimKey={claim.key} evidence={i}>Page {e.page}</PageLink>
                     : <span className="source-tag">{SOURCE[e.source] ?? e.source}</span>}
                 </p>
               </div>

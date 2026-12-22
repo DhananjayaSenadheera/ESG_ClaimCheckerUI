@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -23,7 +23,7 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
 }
 
 const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>)
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const base = { quote: 'q', claimType: 'Achievement', factLabel: 'Observed', verdict: 'PartlySupported', reason: 'r', explanation: null, explanationCheck: null, evidence: [], rules: [] }
 const claims = [
@@ -43,11 +43,11 @@ const map = {
   ],
 }
 
-function open() {
+function open(theCheck: unknown = check, theMap: unknown = map) {
   fakeApi(['Analyst'], {
-    'GET /api/v1/checks/k1': () => json(200, check),
+    'GET /api/v1/checks/k1': () => json(200, theCheck),
     'GET /api/v1/checks/k1/sign-off': () => json(200, { history: [], canDecide: false, whyNot: null }),
-    'GET /api/v1/checks/k1/map': () => json(200, map),
+    'GET /api/v1/checks/k1/map': () => json(200, theMap),
     'GET /api/v1/reports/r1/boundary': () => json(200, boundary),
   })
   renderAt('/checks/k1')
@@ -176,5 +176,114 @@ describe('theme', () => {
     expect(document.documentElement.dataset.theme).toBe('light')
     await userEvent.click(screen.getByRole('button', { name: 'System' }))
     expect(localStorage.getItem('ecc-theme')).toBeNull()
+  })
+})
+
+describe('proof trail', () => {
+  const link = (page: number | null, relation: string, source = 'Report') => ({ page, quote: 'e', relation, reason: 'because', source })
+  const proven = { ...check, claims: [claims[0], { ...claims[1], evidence: [link(9, 'Supports'), link(4, 'Contradicts'), link(null, 'Partial', 'Sbti'), link(6, 'Partial')] }, claims[2]] }
+  const placed = { ...map, evidence: [
+    { key: 'c0002', evidence: 0, page: 9, x: 0.1, y: 0.7, width: 0.2, height: 0.02, exact: true },
+    { key: 'c0002', evidence: 1, page: 5, x: 0.1, y: 0.7, width: 0.2, height: 0.02, exact: true }, // listed on 4, found on 5
+  ] }
+  const pane = () => screen.getByRole('complementary', { name: 'Report pane' })
+  const trail = () => within(within(pane()).getByRole('group', { name: 'Proof trail' }))
+  const current = () => trail().getAllByRole('button').find((b) => b.getAttribute('aria-current') === 'step')
+  const ready = async () => { await screen.findByRole('complementary', { name: 'Report pane' }); await within(pane()).findByText('Page 9 of 10') }
+
+  it('lists the claim, then its evidence in order, and opens the page each was found on', async () => {
+    open(proven, placed)
+    await ready()
+    expect(trail().getAllByRole('listitem').map((i) => i.textContent)).toEqual(
+      ['Claim · page 9', '1 Supports · page 9', '2 Contradicts · page 5', '3 Partly · SBTi target dashboard', '4 Partly · page 6'])
+    expect(trail().queryByRole('button', { name: /SBTi/ })).toBeNull() // outside the report: no page to open
+    expect(current()).toHaveTextContent('Claim')
+    await userEvent.click(trail().getByRole('button', { name: '2 Contradicts · page 5' }))
+    expect(within(pane()).getByText('Page 5 of 10')).toBeInTheDocument()
+    expect(within(pane()).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.') // still the same claim
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Claim on page 9 →' })) // and back
+    expect(current()).toHaveTextContent('Claim')
+    await userEvent.click(within(pane()).getByRole('button', { name: '← Evidence 2 on page 5' }))
+    expect(current()).toHaveTextContent('2 Contradicts')
+    await userEvent.click(trail().getByRole('button', { name: '4 Partly · page 6' }))
+    expect(trail().getByRole('status')).toHaveTextContent('could not be marked on the page')
+  })
+
+  it('opens a piece of evidence from the results', async () => {
+    open(proven, placed)
+    await ready()
+    const table = screen.getByRole('table', { name: 'All claims found in the report' })
+    await userEvent.click(within(table).getByRole('button', { name: 'Show details for: High risk claim.' }))
+    await userEvent.click(within(table).getByRole('button', { name: 'Page 4' }))
+    expect(current()).toHaveTextContent('2 Contradicts · page 5')
+  })
+
+  it('plays through the stops, then ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    open(proven, placed)
+    await ready()
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(3600))
+    await wait()
+    expect(current()).toHaveTextContent('Claim') // never starts by itself
+    await user.click(trail().getByRole('button', { name: 'Play the trail' }))
+    expect(current()).toHaveTextContent('Claim')
+    await wait(); expect(current()).toHaveTextContent('1 Supports · page 9')
+    await wait(); expect(current()).toHaveTextContent('2 Contradicts · page 5')
+    await wait(); expect(current()).toHaveTextContent('4 Partly · page 6') // the outside source has no page, so it is passed over
+    expect(trail().getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    await wait(); expect(trail().getByRole('button', { name: 'Play the trail' })).toBeInTheDocument()
+    expect(current()).toHaveTextContent('4 Partly · page 6')
+  })
+
+  it('closes the page thumbnails when a stop is opened, so the page is in view', async () => {
+    open(proven, placed)
+    await ready()
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Pages' }))
+    await userEvent.click(trail().getByRole('button', { name: '2 Contradicts · page 5' }))
+    expect(within(pane()).queryByRole('region', { name: 'Pages of the report' })).toBeNull()
+    expect(within(pane()).getByRole('region', { name: 'Page 5 of the report' })).toBeVisible()
+  })
+
+  it('goes on from where it was paused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    open(proven, placed)
+    await ready()
+    await user.click(trail().getByRole('button', { name: 'Play the trail' }))
+    await act(() => vi.advanceTimersByTimeAsync(3600))
+    await user.click(trail().getByRole('button', { name: 'Pause' }))
+    expect(current()).toHaveTextContent('1 Supports')
+    await user.click(trail().getByRole('button', { name: 'Play the trail' }))
+    expect(current()).toHaveTextContent('2 Contradicts')
+  })
+
+  it('stops playing on Pause and when the reader moves the report', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    open(proven, placed)
+    await ready()
+    await user.click(trail().getByRole('button', { name: 'Play the trail' }))
+    await user.click(trail().getByRole('button', { name: 'Pause' }))
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    expect(current()).toHaveTextContent('Claim')
+    await user.click(trail().getByRole('button', { name: 'Play the trail' }))
+    await user.click(within(pane()).getByRole('button', { name: 'Next page' }))
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    expect(within(pane()).getByText('Page 10 of 10')).toBeInTheDocument()
+  })
+
+  it('still works with a server that does not send places', async () => {
+    open({ ...proven, claims: [proven.claims[1]] }, map)
+    await ready()
+    await userEvent.click(trail().getByRole('button', { name: '2 Contradicts · page 4' })) // the page the check gave
+    expect(within(pane()).getByText('Page 4 of 10')).toBeInTheDocument()
+  })
+
+  it('does not offer to play a claim with no evidence', async () => {
+    open()
+    await ready()
+    expect(within(pane()).getByText(/No evidence was found for this claim/)).toBeInTheDocument()
+    expect(within(pane()).queryByRole('button', { name: 'Play the trail' })).toBeNull()
   })
 })
