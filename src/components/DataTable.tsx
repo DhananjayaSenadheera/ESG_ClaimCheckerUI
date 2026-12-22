@@ -39,14 +39,13 @@ const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
 /**
  * The one table used across the app: full grid lines, sortable headers, a filter row under the
- * headers, a sticky header, a row count with "Clear filters", a density switch, and rows that open
+ * headers, a sticky header, a row count with "Clear filters", and rows that open
  * to show details.
  */
 export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, empty, initialSort = null, tools = true }: Props<T>) {
   const [sort, setSort] = useState<Sort>(initialSort)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
-  const [compact, setCompact] = useState(false)
 
   const options = useMemo(() => Object.fromEntries(columns.filter((c) => c.filter === 'select' && c.value).map((c) =>
     [c.key, [...new Set(rows.map((r) => text(c.value!(r))).filter(Boolean))].sort((a, b) => a.localeCompare(b))])), [columns, rows])
@@ -89,10 +88,9 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
         <span className="dt-count" role="status">{filtering ? `Showing ${shown.length} of ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}</span>
         {tools && filtering && <button type="button" className="btn small" onClick={() => setFilters({})}>Clear filters</button>}
         <span className="dt-spacer" />
-        {tools && <button type="button" className="btn small" aria-pressed={compact} onClick={() => setCompact((c) => !c)}>{compact ? 'Comfortable rows' : 'Compact rows'}</button>}
       </div>
       <div className="dt-scroll">
-        <table className={`dt${compact ? ' compact' : ''}`} aria-label={label}>
+        <table className="dt" aria-label={label}>
           <thead>
             <tr>
               {expand && <th className="dt-expand-col" aria-label="Open" />}

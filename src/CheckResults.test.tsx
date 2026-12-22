@@ -110,11 +110,9 @@ describe('check results', () => {
     expect(rules[0]).toHaveTextContent('EMP-3')
   })
 
-  it('switches to compact rows', async () => {
+  it('has no row-density switch', async () => {
     renderCheck()
-    const table = await screen.findByRole('table', { name: 'All claims found in the report' })
-    await userEvent.click(screen.getByRole('button', { name: 'Compact rows' }))
-    expect(table).toHaveClass('compact')
-    expect(screen.getByRole('button', { name: 'Comfortable rows' })).toHaveAttribute('aria-pressed', 'true')
+    await screen.findByRole('table', { name: 'All claims found in the report' })
+    expect(screen.queryByRole('button', { name: /Compact rows|Comfortable rows/ })).not.toBeInTheDocument()
   })
 })
