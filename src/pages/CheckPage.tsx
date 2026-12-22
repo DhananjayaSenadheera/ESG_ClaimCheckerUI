@@ -5,6 +5,7 @@ import { canEdit, useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
 import { CheckResults } from './CheckResults'
 import { CarbonClaims } from './CarbonClaims'
+import { ReportFigures } from './ReportFigures'
 import { FixFirst } from './FixFirst'
 import { typing } from '../components/shortcutKeys'
 import { ReportViewer } from './ReportViewer'
@@ -171,6 +172,7 @@ function Summary({ check, onChanged }: { check: CheckView; onChanged: () => void
       <p className="form-hint">The result is sealed, so it can be replayed and checked later. Open a claim to see its quote, evidence and rule tests.</p>
       <FixFirst check={check} />
       <CarbonClaims check={check} />
+      <ReportFigures check={check} />
       <CheckResults check={check} onChanged={onChanged} />
       <ReportCoverage reportId={check.reportId} />
     </>

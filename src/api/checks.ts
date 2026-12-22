@@ -41,7 +41,11 @@ export type CheckView = {
   subject?: { companyId: string; company: string; report: string; year: number } | null
   /** The step a failed check stopped at. Null unless it failed; missing on older API responses. */
   failedStep?: string | null
+  /** Figures the report states as background, beside an outside source's figure for the same year. Missing on older API responses. */
+  figures?: ReportFigure[] | null
 }
+
+export type ReportFigure = { page: number; quote: string; year: number; stated: number; found: number; outcome: 'Same' | 'SourceHigher' | 'SourceLower'; source: string; asOf: string }
 
 /** Any check, running, failed or finished, for lists and search. */
 export type CheckListItem = { checkId: string; companyId: string; company: string; report: string; year: number; state: string; startedAt: string; claims: number }
