@@ -12,6 +12,7 @@ import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
 import { useSession } from '../auth/session'
 import { usePageTitle } from '../components/pageTitle'
 import { Loading } from '../components/Loading'
+import { features } from '../features'
 
 const MAX_MB = 50
 
@@ -47,13 +48,15 @@ export function CompanyPage() {
           { key: 'check', header: 'Check', cell: (r) => <ReportCheck reportId={r.id} editor={editor} /> },
         ]} />
       )}
-      <section aria-label="ESG score">
-        <h2 className="section-title">ESG score</h2>
-        <div className="card esg-link">
-          <p>For your own company: enter its ESG data and get a self-assessment, with what to work on first.</p>
-          <Link className="btn" to={`/companies/${c.id}/esg`}>Open ESG score</Link>
-        </div>
-      </section>
+      {features.esgScore && (
+        <section aria-label="ESG score">
+          <h2 className="section-title">ESG score</h2>
+          <div className="card esg-link">
+            <p>For your own company: enter its ESG data and get a self-assessment, with what to work on first.</p>
+            <Link className="btn" to={`/companies/${c.id}/esg`}>Open ESG score</Link>
+          </div>
+        </section>
+      )}
       <CompanySbti companyId={c.id} editor={editor} />
       <CompanyRegistries companyId={c.id} editor={editor} />
       <CompanyOffsets companyId={c.id} editor={editor} />
