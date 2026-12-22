@@ -1,4 +1,5 @@
 import { useLoad } from '../api/companies'
+import { BoundaryWarning } from './BoundaryWarning'
 
 type OwnershipView = {
   match: 'Belongs' | 'Other' | 'NotFound' | 'Unavailable'
@@ -12,7 +13,16 @@ const gleifRecord = (lei: string) => `https://search.gleif.org/#/record/${encode
  * Who owns a registry account holder, from GLEIF (the global company ID register): its group parent, and whether that
  * is the company on this page. Shown beside each holder so nobody has to search other sites before linking.
  */
-export function Ownership({ companyId, holder, country }: { companyId: string; holder: string; country: string | null }) {
+export function Ownership(props: { companyId: string; holder: string; country: string | null }) {
+  return (
+    <span className="owner-cell">
+      <GleifOwner {...props} />
+      <BoundaryWarning companyId={props.companyId} name={props.holder} />
+    </span>
+  )
+}
+
+function GleifOwner({ companyId, holder, country }: { companyId: string; holder: string; country: string | null }) {
   const q = `holder=${encodeURIComponent(holder)}${country ? `&country=${encodeURIComponent(country)}` : ''}`
   const [load] = useLoad<OwnershipView>(`/api/v1/companies/${encodeURIComponent(companyId)}/registries/ownership?${q}`)
   if (load.state === 'loading') return <span className="owner-checking" role="status">Checking GLEIF…</span>

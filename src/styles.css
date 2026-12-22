@@ -573,3 +573,24 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
 .owner { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .owner .claim-meta { font-family: var(--font-sans); white-space: normal; }
 .owner-checking { color: var(--text-muted); font-size: 12px; }
+
+/* What the report covers, and warnings about businesses it leaves out. */
+.coverage { margin-top: 24px; }
+.coverage-body { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.coverage-body p { margin: 0; }
+.coverage-summary { font-size: 15px; }
+.coverage-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 13px; }
+.coverage-facts dt { color: var(--text-muted); }
+.coverage-facts dd { margin: 0; }
+.coverage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.coverage-grid .detail-title { margin: 0 0 6px; }
+.coverage-list { list-style: none; margin: 0; padding: 0; }
+.coverage-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.coverage-list li:last-child { border-bottom: 0; }
+.coverage-kind { margin-left: 8px; }
+.coverage-empty { display: flex; align-items: center; gap: 12px; }
+.owner-cell { display: flex; flex-direction: column; gap: 8px; }
+.boundary-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; }
+.boundary-warning .claim-meta { font-family: var(--font-sans); white-space: normal; }
+@media (max-width: 1100px) { .coverage-grid { grid-template-columns: 1fr; } }
+.coverage-list li > :last-child { white-space: nowrap; flex: none; }

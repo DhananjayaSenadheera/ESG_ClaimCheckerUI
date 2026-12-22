@@ -48,8 +48,16 @@ function open() {
     'GET /api/v1/checks/k1': () => json(200, check),
     'GET /api/v1/checks/k1/sign-off': () => json(200, { history: [], canDecide: false, whyNot: null }),
     'GET /api/v1/checks/k1/map': () => json(200, map),
+    'GET /api/v1/reports/r1/boundary': () => json(200, boundary),
   })
   renderAt('/checks/k1')
+}
+
+const boundary = {
+  reportId: 'r1', reportTitle: 'Sustainability report', reportYear: 2025, found: true, approach: 'OperationalControl',
+  summary: 'Tesco PLC and the businesses it controls.', pagesRead: [2, 7], readAt: '2026-12-22T00:00:00Z',
+  included: [{ name: 'UK and Ireland stores', kind: null, quote: 'q', page: 2, quoteFound: true }],
+  excluded: [{ name: 'Tesco Mobile', kind: 'JointVenture', quote: 'q', page: 7, quoteFound: true }],
 }
 
 describe('check workspace', () => {
@@ -132,6 +140,17 @@ describe('page thumbnails', () => {
 })
 
 describe('theme', () => {
+  it('says what the report covers and leaves out, with links to the pages', async () => {
+    open()
+    const coverage = await screen.findByRole('region', { name: 'What this report covers' })
+    expect(await within(coverage).findByText('Tesco PLC and the businesses it controls.')).toBeInTheDocument()
+    expect(within(coverage).getByText(/Operational control/)).toBeInTheDocument()
+    const left = within(coverage).getByText('Tesco Mobile').closest('li')!
+    expect(left).toHaveTextContent('Joint venture')
+    await userEvent.click(within(left).getByRole('button', { name: 'p. 7' }))
+    expect(await within(screen.getByRole('complementary', { name: 'Report pane' })).findByText('Page 7 of 10')).toBeInTheDocument()
+  })
+
   it('switches between light and dark, and remembers the choice', async () => {
     open()
     await screen.findByRole('complementary', { name: 'Report pane' })

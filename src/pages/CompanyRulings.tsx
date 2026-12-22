@@ -3,6 +3,7 @@ import { useLoad } from '../api/companies'
 import { linkRuling, outcomeTone, searchRulings, type Ruling, type RulingHit } from '../api/evidence'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
+import { BoundaryWarning } from './BoundaryWarning'
 
 const Outcome = ({ value }: { value: string | null }) =>
   value ? <span className={`pill tone-${outcomeTone(value)}`}>{value}</span> : <span className="form-hint">—</span>
@@ -44,7 +45,7 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
       {load.data.linked.length === 0 ? <p className="form-hint">None linked yet.</p> : (
         <DataTable label="Rulings and cases linked to this company" rows={load.data.linked} rowKey={(r) => r.url} tools={false} columns={[
           { key: 'body', header: 'Body', cell: (r) => r.body, width: '70px' },
-          { key: 'title', header: 'Ruling or case', cell: (r) => <><a className="link" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{r.summary && <span className="claim-meta">{r.summary.length > 180 ? `${r.summary.slice(0, 180)}…` : r.summary}</span>}</> },
+          { key: 'title', header: 'Ruling or case', cell: (r) => <><a className="link" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{r.summary && <span className="claim-meta">{r.summary.length > 180 ? `${r.summary.slice(0, 180)}…` : r.summary}</span>}<BoundaryWarning companyId={companyId} name={r.title} /></> },
           { key: 'outcome', header: 'Outcome', cell: (r) => <Outcome value={r.outcome} />, width: '170px' },
           { key: 'date', header: 'Date', cell: (r) => r.date, width: '130px' },
           { key: 'env', header: 'Green claims', cell: (r) => (r.environmental ? 'Yes' : 'No'), width: '110px' },
@@ -63,7 +64,7 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
           {hits && (
             <DataTable label="Rulings and cases found in the search" rows={hits} rowKey={(h) => h.url} tools={false} empty="No rulings or cases found for that name." columns={[
               { key: 'body', header: 'Body', cell: (h) => h.body, width: '70px' },
-              { key: 'title', header: 'Ruling or case', cell: (h) => <><a className="link" href={h.url} target="_blank" rel="noopener noreferrer">{h.title}</a>{h.summary && <span className="claim-meta">{h.summary}</span>}</> },
+              { key: 'title', header: 'Ruling or case', cell: (h) => <><a className="link" href={h.url} target="_blank" rel="noopener noreferrer">{h.title}</a>{h.summary && <span className="claim-meta">{h.summary}</span>}<BoundaryWarning companyId={companyId} name={h.title} /></> },
               { key: 'outcome', header: 'Outcome', cell: (h) => <Outcome value={h.outcome} />, width: '150px' },
               { key: 'date', header: 'Date', cell: (h) => h.date ?? '—', width: '130px' },
               { key: 'env', header: 'Green claims', cell: (h) => (h.environmental ? 'Likely' : '—'), width: '110px' },

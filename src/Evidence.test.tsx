@@ -18,6 +18,8 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     if (key === 'GET /api/v1/companies') return json(200, [])
     if (key === 'GET /api/v1/evidence/registries' && !routes[key]) return json(200, [])
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/rulings') && !routes[key]) return json(200, { linked: [] })
+    if (key.includes('/boundary/match?') && !routes[key]) return json(200, { status: 'NotListed', item: null, reportId: null, reportTitle: null })
+    if (key.includes('/registries/ownership?') && !routes[key]) return json(200, { match: 'NotFound', lei: null, legalName: null, entityStatus: null, parentLei: null, parentName: null, parentCountry: null, checkedAt: null, sameName: false })
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/registries') && !routes[key]) return json(200, { hasData: false, linked: [], suggestions: [], years: [], notListedSchemes: [] })
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
@@ -185,5 +187,24 @@ describe('evidence', () => {
     expect(within(linkedTable).getByRole('link', { name: 'Tesco Stores Ltd t/a Tesco' })).toHaveAttribute('href', hit.url)
     expect(screen.queryByRole('button', { name: 'About this company' })).not.toBeInTheDocument()
   })
-})
 
+  it('warns beside a ruling about a business the report leaves out, such as a joint venture', async () => {
+    const mobile = { body: 'ASA', url: 'https://www.asa.org.uk/rulings/tesco-mobile-ltd.html', title: 'Tesco Mobile Ltd', outcome: 'Upheld', date: '01 May 2024', summary: null, environmental: false }
+    const stores = { ...mobile, url: 'https://www.asa.org.uk/rulings/tesco-stores.html', title: 'Tesco Stores Ltd' }
+    fakeApi(['Analyst'], {
+      'GET /api/v1/companies/c1': () => json(200, company),
+      'GET /api/v1/companies/c1/sbti': () => json(200, { snapshot: null, decision: 'Undecided', record: null, decidedAt: null, suggestions: [] }),
+      'GET /api/v1/companies/c1/rulings/search': () => json(200, [mobile, stores]),
+      'GET /api/v1/companies/c1/boundary/match?name=Tesco%20Mobile%20Ltd': () => json(200, {
+        status: 'Outside', item: { name: 'Tesco Mobile', kind: 'JointVenture', quote: 'q', page: 7, quoteFound: true }, reportId: 'r1', reportTitle: 'Sustainability report 2025' }),
+    })
+    renderAt('/companies/c1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Find rulings' }))
+    const found = await screen.findByRole('table', { name: 'Rulings and cases found in the search' })
+    const mobileRow = within(found).getByRole('link', { name: 'Tesco Mobile Ltd' }).closest('tr')!
+    expect(await within(mobileRow).findByText('Left out of the report: joint venture')).toBeInTheDocument()
+    expect(mobileRow).toHaveTextContent('outside Sustainability report 2025 (page 7)')
+    const storesRow = within(found).getByRole('link', { name: 'Tesco Stores Ltd' }).closest('tr')!
+    expect(within(storesRow).queryByText(/Left out of the report/)).not.toBeInTheDocument()
+  })
+})
