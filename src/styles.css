@@ -606,3 +606,10 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
 .compare-head { border-top: 3px solid var(--border); }
 .compare-head.earlier { border-top-color: var(--earlier); }
 .compare-head.later { border-top-color: var(--later); }
+
+/* Progress: a turning star in front of the step being worked on. */
+.progress-status { display: inline-flex; align-items: center; gap: 8px; }
+.working-mark { fill: var(--accent); animation: working-turn 2.4s linear infinite, working-breathe 1.2s ease-in-out infinite; transform-origin: 50% 50%; flex: none; }
+@keyframes working-turn { to { transform: rotate(360deg); } }
+@keyframes working-breathe { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: .55; scale: .82; } }
+@media (prefers-reduced-motion: reduce) { .working-mark { animation: working-breathe 2s ease-in-out infinite; } }
