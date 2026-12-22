@@ -594,3 +594,15 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
 .boundary-warning .claim-meta { font-family: var(--font-sans); white-space: normal; }
 @media (max-width: 1100px) { .coverage-grid { grid-template-columns: 1fr; } }
 .coverage-list li > :last-child { white-space: nowrap; flex: none; }
+
+/* Compare: one colour for the earlier check, one for the later, used for its labels, figures and values. */
+:root { --earlier: var(--chart-2); --later: var(--accent); }
+.side-label { display: inline-flex; align-items: center; gap: 6px; }
+.side-label::before { content: ''; width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.side-label.earlier::before { background: var(--earlier); }
+.side-label.later::before { background: var(--later); }
+.side-earlier { color: var(--earlier); }
+.side-later { color: var(--later); font-weight: 600; }
+.compare-head { border-top: 3px solid var(--border); }
+.compare-head.earlier { border-top-color: var(--earlier); }
+.compare-head.later { border-top-color: var(--later); }

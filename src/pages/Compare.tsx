@@ -36,10 +36,10 @@ export function Compare() {
           <Select labelledBy="cmp-company" value={company} placeholder="Choose a company…" onChange={(v) => set('company', v)}
             options={companies.state === 'ready' ? companies.data.map((c) => ({ value: c.id, label: c.name })) : []} />
         </div>
-        <div className="field grow"><span id="cmp-a">Earlier check</span>
+        <div className="field grow"><span id="cmp-a" className="side-label earlier">Earlier check</span>
           <Select labelledBy="cmp-a" value={a} placeholder="Choose…" disabled={list.length < 2} onChange={(v) => set('a', v)} options={list.filter((c) => c.checkId !== b).map(option)} />
         </div>
-        <div className="field grow"><span id="cmp-b">Later check</span>
+        <div className="field grow"><span id="cmp-b" className="side-label later">Later check</span>
           <Select labelledBy="cmp-b" value={b} placeholder="Choose…" disabled={list.length < 1} onChange={(v) => set('b', v)} options={list.filter((c) => c.checkId !== a).map(option)} />
         </div>
       </section>
@@ -76,15 +76,15 @@ function Comparison({ a, b }: { a: string; b: string }) {
       <section className="card" aria-labelledby="cmp-verdicts">
         <div className="card-head"><span id="cmp-verdicts">Verdicts and risk bands, earlier against later</span></div>
         <table className="compare-table">
-          <thead><tr><th scope="col">Measure</th><th scope="col">Earlier</th><th scope="col">Later</th><th scope="col">Change</th></tr></thead>
+          <thead><tr><th scope="col">Measure</th><th scope="col"><span className="side-label earlier">Earlier</span></th><th scope="col"><span className="side-label later">Later</span></th><th scope="col">Change</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Claims</th><td>{A.claims.length}</td><td>{B.claims.length}</td><Delta d={B.claims.length - A.claims.length} /></tr>
+            <tr><th scope="row">Claims</th><td className="side-earlier">{A.claims.length}</td><td className="side-later">{B.claims.length}</td><Delta d={B.claims.length - A.claims.length} /></tr>
             {VERDICTS.map((v) => (
-              <tr key={v.verdict}><th scope="row">{v.label}</th><td>{count(A, v.verdict)}</td><td>{count(B, v.verdict)}</td>
+              <tr key={v.verdict}><th scope="row">{v.label}</th><td className="side-earlier">{count(A, v.verdict)}</td><td className="side-later">{count(B, v.verdict)}</td>
                 <Delta d={count(B, v.verdict) - count(A, v.verdict)} good={v.verdict === 'Supported' ? 'up' : v.verdict === 'Contradicted' || v.verdict === 'NotSupported' ? 'down' : undefined} /></tr>
             ))}
             {BANDS.map((x) => (
-              <tr key={x}><th scope="row">Risk band: {x}</th><td>{band(A, x)}</td><td>{band(B, x)}</td><Delta d={band(B, x) - band(A, x)} good={x === 'Low' ? 'up' : 'down'} /></tr>
+              <tr key={x}><th scope="row">Risk band: {x}</th><td className="side-earlier">{band(A, x)}</td><td className="side-later">{band(B, x)}</td><Delta d={band(B, x) - band(A, x)} good={x === 'Low' ? 'up' : 'down'} /></tr>
             ))}
           </tbody>
         </table>
@@ -97,9 +97,9 @@ function Comparison({ a, b }: { a: string; b: string }) {
         columns={[
           { key: 'kind', header: 'Change', value: (r) => r.kind, filter: 'select', width: '150px', cell: (r) => <span className={`pill change-${r.kind.replace(' ', '-')}`}>{r.kind}</span> },
           { key: 'claim', header: 'Claim', value: (r) => (r.b ?? r.a)!.claim, filter: 'text', cell: (r) => (r.b ?? r.a)!.claim },
-          { key: 'verdict', header: 'Verdict, earlier → later', width: '260px', cell: (r) => <>{r.a ? verdictLabel(r.a.verdict) : '—'} → {r.b ? verdictLabel(r.b.verdict) : '—'}</> },
-          { key: 'score', header: 'Score, earlier → later', width: '170px', cell: (r) => <>{r.a?.score?.value ?? '—'} → {r.b?.score?.value ?? '—'}</> },
-          { key: 'pages', header: 'Pages', width: '110px', cell: (r) => <>{r.a?.page ?? '—'} / {r.b?.page ?? '—'}</> },
+          { key: 'verdict', header: 'Verdict, earlier → later', width: '260px', cell: (r) => <><span className="side-earlier">{r.a ? verdictLabel(r.a.verdict) : '—'}</span> → <span className="side-later">{r.b ? verdictLabel(r.b.verdict) : '—'}</span></> },
+          { key: 'score', header: 'Score, earlier → later', width: '170px', cell: (r) => <><span className="side-earlier">{r.a?.score?.value ?? '—'}</span> → <span className="side-later">{r.b?.score?.value ?? '—'}</span></> },
+          { key: 'pages', header: 'Pages', width: '110px', cell: (r) => <><span className="side-earlier">{r.a?.page ?? '—'}</span> / <span className="side-later">{r.b?.page ?? '—'}</span></> },
         ]}
       />
     </>
@@ -108,8 +108,8 @@ function Comparison({ a, b }: { a: string; b: string }) {
 
 function CheckHead({ label, c }: { label: string; c: CheckView }) {
   return (
-    <section className="card compare-head" aria-label={`${label} check`}>
-      <div className="card-head"><span>{label}</span><span className={`pill check-state s-${c.state}`}>{stateLabel(c.state)}</span></div>
+    <section className={`card compare-head ${label.toLowerCase()}`} aria-label={`${label} check`}>
+      <div className="card-head"><span className={`side-label ${label.toLowerCase()}`}>{label}</span><span className={`pill check-state s-${c.state}`}>{stateLabel(c.state)}</span></div>
       <div className="compare-head-body">
         <Link className="link" to={`/checks/${c.id}`}>{c.subject ? `${c.subject.report} (${c.subject.year})` : 'Open the check'}</Link>
         <span className="form-hint">Checked {new Date(c.startedAt).toLocaleString()} · {c.claims.length} claims</span>
