@@ -228,7 +228,6 @@ a.btn { display: inline-flex; }
 th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .dt tbody tr:hover td { background: var(--row-hover); }
 .dt tbody tr.dt-open td { background: var(--row-open); }
-.dt.compact th, .dt.compact td { padding: 5px 8px; }
 .dt-expand-col { width: 34px; text-align: center !important; }
 .dt-toggle { background: none; border: 1px solid var(--border); border-radius: 5px; width: 22px; height: 22px; cursor: pointer; color: var(--text-muted); line-height: 1; }
 .dt-detail td { background: var(--page-bg) !important; padding: 14px 18px; }
@@ -603,9 +602,6 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
 .side-label.later::before { background: var(--later); }
 .side-earlier { color: var(--earlier); }
 .side-later { color: var(--later); font-weight: 600; }
-.compare-head { border-top: 3px solid var(--border); }
-.compare-head.earlier { border-top-color: var(--earlier); }
-.compare-head.later { border-top-color: var(--later); }
 
 /* Progress: a turning star in front of the step being worked on. */
 .progress-status { display: inline-flex; align-items: center; gap: 8px; }
