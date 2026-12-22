@@ -59,6 +59,7 @@ describe('checks', () => {
 
     state = 'Extracting'
     expect(await screen.findByText('Claude is reading the report', { selector: '.status' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(document.querySelector('.progress-status .working-mark')).not.toBeNull() // turning star while a step runs
     state = 'ReadyForSignOff'
     expect(await screen.findByText('3 claims', {}, { timeout: 4000 })).toBeInTheDocument()
     const tally = screen.getByRole('list', { name: 'Verdicts' })

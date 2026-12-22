@@ -113,7 +113,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
       <div className="check-left">
 
       {!done && <section className="card" aria-label="Progress">
-        <div className="card-head"><span>Progress</span><span className="status" role="status">{failed ? 'Failed' : done ? 'Ready' : STEPS[Math.max(current, 0)]?.label ?? state}</span></div>
+        <div className="card-head"><span>Progress</span><span className="progress-status">{!failed && !done && <WorkingMark />}<span className="status" role="status">{failed ? 'Failed' : done ? 'Ready' : STEPS[Math.max(current, 0)]?.label ?? state}</span></span></div>
         {!done && <ol className="steps">
           {STEPS.map((s, i) => {
             const status = failed ? (i < current ? 'done' : 'todo') : i < current || state === 'ReadyForSignOff' ? 'done' : i === current ? 'now' : 'todo'
@@ -179,5 +179,14 @@ function VerdictCard({ verdict, label, count }: { verdict: string; label: string
       <span className="tally-label">{label}</span>
       {alert && <span className="tally-flag">Needs attention</span>}
     </li>
+  )
+}
+
+/** A turning, breathing star shown while a step runs, so the page plainly looks busy. Hidden from screen readers. */
+function WorkingMark() {
+  return (
+    <svg className="working-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      {[0, 45, 90, 135].map((r) => <rect key={r} x="10.6" y="1.5" width="2.8" height="21" rx="1.4" transform={`rotate(${r} 12 12)`} />)}
+    </svg>
   )
 }
