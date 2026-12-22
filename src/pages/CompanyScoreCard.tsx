@@ -83,6 +83,11 @@ function Score({ companyId, s, editor }: { companyId: string; s: CompanyScore; e
             {s.confidence}% of it is proven, from {s.answered} of {s.questions} questions answered.
             {s.provisional && ' Too little is proven to rely on it yet.'}
           </p>
+          <p className="esg-checked">
+            <span className="pill tone-ok">{s.checked} checked by a second person</span>
+            <span className="pill tone-warn">{s.answered - s.checked} only the company’s word</span>
+            {s.sentBack > 0 && <span className="pill tone-bad">{s.sentBack} sent back, not counted</span>}
+          </p>
           <p className="form-hint">{s.pillars.map((p) => `${p.name} ${p.score}`).join(' · ')}. Worked out {when(s.at)}.</p>
           {editor && <Replay key={s.id} companyId={companyId} scoreId={s.id} />}
         </div>
@@ -96,10 +101,11 @@ function Score({ companyId, s, editor }: { companyId: string; s: CompanyScore; e
         { key: 'score', header: 'Score', align: 'right', cell: (t) => t.score, width: '80px' },
         { key: 'range', header: 'Could be', align: 'right', cell: (t) => range(t), width: '110px' },
         { key: 'proven', header: 'Proven', align: 'right', cell: (t) => `${t.confidence}%`, width: '90px' },
+        { key: 'checked', header: 'Checked', align: 'right', cell: (t) => (t.answered === 0 ? '—' : `${t.checked} of ${t.answered}`), width: '100px' },
         ...(s.topics[0]?.parts ?? []).map((p, i) => ({ key: `part${i}`, header: p.name, width: '130px', cell: (t: TopicScore) => <span className={`pill ${tone[t.parts[i].strength] ?? 'tone-none'}`}>{t.parts[i].strength}</span> })),
       ]} />
       <div className="esg-next">
-        <Steps title="Prove first" hint="Add sources or missing answers here: it changes the score most." items={s.proveFirst} none="Everything is proven." />
+        <Steps title="Prove first" hint="Missing answers, better proof or a second person’s check here change the score most." items={s.proveFirst} none="Everything is proven." />
         <Steps title="Improve first" hint="Better results here change the score most." items={s.improveFirst} none="Results are as good as they can be." />
       </div>
     </>

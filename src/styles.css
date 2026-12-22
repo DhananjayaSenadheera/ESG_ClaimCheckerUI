@@ -722,6 +722,12 @@ section[aria-label='Controversies'] > .dt-wrap { margin-bottom: 24px; }
 .cell-input:disabled { opacity: 0.55; cursor: not-allowed; }
 .cell-number { display: flex; align-items: center; gap: 8px; }
 .cell-number .form-hint { white-space: nowrap; font-size: 12px; }
+.esg-proof, .esg-check { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.esg-proof .select { width: 100%; }
+.esg-proof .link { font-size: 13px; }
+.esg-check .claim-explain { margin: 0; }
+.esg-by { overflow-wrap: anywhere; font-size: 12px; }
+.esg-check-buttons, .esg-checked { display: flex; flex-wrap: wrap; gap: 8px; }
 .esg-save { margin: 16px 0; }
 @media (max-width: 640px) {
   .esg-next { grid-template-columns: minmax(0, 1fr); }
