@@ -6,7 +6,7 @@ import { Loading } from '../components/Loading'
 import { Select } from '../components/Select'
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
-const range = (s: { score: number; upper: number }) => (s.score === s.upper ? String(s.score) : `${s.score} to ${s.upper}`)
+const range = (s: { score: number; upper: number | null }) => (s.upper === null ? '—' : s.score === s.upper ? String(s.score) : `${s.score} to ${s.upper}`)
 const tone: Record<string, string> = { Strong: 'tone-ok', Fair: 'tone-warn', Weak: 'tone-bad' }
 
 export function CompanyScoreCard({ companyId, view, editor, onScored }: { companyId: string; view: CompanyEsg; editor: boolean; onScored: () => void }) {
@@ -75,11 +75,11 @@ function Score({ companyId, s, editor }: { companyId: string; s: CompanyScore; e
         <div className="esg-number"><span className="tally-n">{s.score}</span><span className="form-hint">out of 100, for {s.year}</span></div>
         <div className="esg-body">
           <p className="esg-level"><strong>{s.level}</strong>{s.provisional && <span className="pill tone-warn">Provisional</span>}</p>
-          <div className="esg-bar" role="img" aria-label={`Score ${s.score}, could be up to ${s.upper} out of 100`}>
-            <span className="esg-could" style={{ width: `${s.upper}%` }} /><span className="esg-is" style={{ width: `${s.score}%` }} />
+          <div className="esg-bar" role="img" aria-label={`Score ${s.score}${s.upper === null ? '' : `, could be up to ${s.upper}`} out of 100`}>
+            <span className="esg-could" style={{ width: `${s.upper ?? s.score}%` }} /><span className="esg-is" style={{ width: `${s.score}%` }} />
           </div>
           <p className="form-hint">
-            {s.upper > s.score ? `It could be up to ${s.upper} if everything not yet proven turned out well. ` : ''}
+            {s.upper !== null && s.upper > s.score ? `It could be up to ${s.upper} if everything not yet proven turned out well. ` : ''}
             {s.confidence}% of it is proven, from {s.answered} of {s.questions} questions answered.
             {s.provisional && ' Too little is proven to rely on it yet.'}
           </p>

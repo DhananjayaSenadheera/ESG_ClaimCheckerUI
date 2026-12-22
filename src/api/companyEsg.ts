@@ -11,13 +11,14 @@ export type AnswerInput = { key: string; value: number | null; certainty: string
 
 export type Controversy = { id: string; topic: string; severity: string; title: string; date: string; remediatedPercent: number; source: string | null }
 
-export type TopicScore = { name: string; pillar: string; score: number; upper: number; confidence: number; parts: { name: string; strength: string }[]; note: string | null }
+// "upper" is null when the server gives no range (the score is held back or lowered).
+export type TopicScore = { name: string; pillar: string; score: number; upper: number | null; confidence: number; parts: { name: string; strength: string }[]; note: string | null }
 export type CompanyScore = {
-  id: string; year: number; at: string; score: number; upper: number; confidence: number; provisional: boolean; level: string
+  id: string; year: number; at: string; score: number; upper: number | null; confidence: number; provisional: boolean; level: string
   answered: number; questions: number; heldBackBy: string[]; pillars: { name: string; score: number }[]; topics: TopicScore[]
   proveFirst: string[]; improveFirst: string[]; riskyClaims: number
 }
-export type ScoreSummary = { id: string; year: number; at: string; score: number; upper: number; confidence: number; level: string }
+export type ScoreSummary = { id: string; year: number; at: string; score: number; upper: number | null; confidence: number; level: string }
 export type CompanyEsg = {
   ready: boolean; industries: Choice[]; profile: { industry: string; ownCompany: boolean; decidedAt: string } | null
   years: number[]; controversies: Controversy[]; latest: CompanyScore | null; history: ScoreSummary[]

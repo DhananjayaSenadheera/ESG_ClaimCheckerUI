@@ -83,8 +83,10 @@ describe('company ESG score', () => {
 
   it('says why a score is held back, and opens an earlier one', async () => {
     const older = { ...score, id: 's1', score: 12, upper: 12, level: 'Poor' }
-    setup(['Viewer'], { ...base, latest: { ...score, provisional: true, heldBackBy: ['Something serious is open.'] }, history: [score, older] }, { 'GET /api/v1/companies/c1/esg/scores/s1': () => json(200, older) })
+    setup(['Viewer'], { ...base, latest: { ...score, upper: null, provisional: true, heldBackBy: ['Something serious is open.'] }, history: [score, older] }, { 'GET /api/v1/companies/c1/esg/scores/s1': () => json(200, older) })
     expect(await screen.findByRole('note')).toHaveTextContent('Something serious is open.')
+    expect(screen.getByRole('img', { name: 'Score 42 out of 100' })).toBeInTheDocument()
+    expect(screen.queryByText(/It could be up to/)).not.toBeInTheDocument()
     expect(screen.getByText('Provisional')).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('table', { name: 'Scores so far' })).getByRole('button', { name: 'Show' }))
     expect(await screen.findByRole('img', { name: 'Score 12, could be up to 12 out of 100' })).toBeInTheDocument()
