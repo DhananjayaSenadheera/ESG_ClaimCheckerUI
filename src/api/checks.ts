@@ -17,7 +17,16 @@ export type ClaimResult = {
   rules: { ruleCode: string; outcome: string; reason: string }[]
   /** Null when the check has no scores (made before scoring, or without the private parameters). */
   score?: ClaimScore | null
+  /** About greenhouse gas emissions, so it has the four carbon tests too. Missing on older API responses. */
+  carbon?: boolean
 }
+
+export const OUTCOME: Record<string, string> = { Met: 'Met', Failed: 'Failed', NotTestable: 'Not testable' }
+/** Failed rules first, then the ones that could not be tested. */
+export const RULE_ORDER = ['Failed', 'NotTestable', 'Met']
+
+/** What kind of claim it is, for people: carbon footprint claims are a type of their own. */
+export const claimTypeLabel = (c: ClaimResult) => (c.carbon ? `Carbon: ${c.claimType}` : c.claimType)
 
 /** "Fix this first": claims EU rules prohibit, then the highest scores, then by page. Low-band claims are left off. */
 export const rankFixFirst = (claims: ClaimResult[]) =>
