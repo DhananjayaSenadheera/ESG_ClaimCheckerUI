@@ -140,6 +140,9 @@ describe('evidence', () => {
       'GET /api/v1/companies/c1/registries': () => json(200, linked
         ? { hasData: true, linked: [shell], suggestions: [], years: [{ scheme: 'EU', year: 2019, tonnes: 1852874, sites: 12 }], notListedSchemes: [] }
         : { hasData: true, linked: [], suggestions: [shell], years: [], notListedSchemes: [] }),
+      'GET /api/v1/companies/c1/registries/ownership?holder=Shell%20UK%20Limited&country=GB': () => json(200, {
+        match: 'Belongs', lei: '549300X', legalName: 'SHELL U.K. LIMITED', entityStatus: 'ACTIVE', parentLei: '21380068', parentName: 'SHELL PLC', parentCountry: 'GB',
+        checkedAt: '2026-12-22T00:00:00Z', sameName: true }),
       'PUT /api/v1/companies/c1/registries': (init) => {
         expect(JSON.parse(String(init?.body))).toEqual({ scheme: 'EU', holderKey: 'shell uk', linked: true })
         linked = true
@@ -149,6 +152,9 @@ describe('evidence', () => {
     renderAt('/companies/c1')
     const suggested = await screen.findByRole('table', { name: 'Suggested account holders' })
     expect(within(suggested).getByText('Same company number')).toBeInTheDocument()
+    expect(await within(suggested).findByText('Belongs to this company')).toBeInTheDocument() // owner looked up in GLEIF
+    expect(within(suggested).getByText(/Group parent: SHELL PLC \(GB\)/)).toBeInTheDocument()
+    expect(within(suggested).getByRole('link', { name: 'GLEIF record' })).toHaveAttribute('href', 'https://search.gleif.org/#/record/549300X')
     await userEvent.click(within(suggested).getByRole('button', { name: 'Link to this company' }))
     const years = await screen.findByRole('table', { name: 'Verified emissions by year' })
     expect(years).toHaveTextContent('1,852,874')
