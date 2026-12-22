@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import { ApiStatus } from './ApiStatus'
 import { SearchDialog } from './SearchDialog'
@@ -23,15 +23,34 @@ export function Shell({ title, children, wide = false }: { title: string; childr
   const { session, signOut } = useSession()
   const me = session.state === 'signed-in' ? session.me : null
   const [companies] = useLoad<CompanySummary[]>('/api/v1/companies', COMPANIES_CHANGED)
+  // On small screens the menu is a drawer, opened from the top bar. On wide screens it is always there and `menu` does nothing.
+  const [menu, setMenu] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const sidebar = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    const opener = menuButton.current
+    sidebar.current?.querySelector<HTMLElement>('.side-close')?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false) }
+    const wide = window.matchMedia?.('(min-width: 901px)')
+    const onWide = () => setMenu(false)
+    window.addEventListener('keydown', onKey)
+    wide?.addEventListener('change', onWide)
+    return () => { window.removeEventListener('keydown', onKey); wide?.removeEventListener('change', onWide); opener?.focus() }
+  }, [menu])
+
   return (
     <div className="shell">
       <a className="skip-link" href="#main">Skip to the content</a>
       <Shortcuts />
       <SearchDialog />
-      <aside className="sidebar" aria-label="Main">
+      {menu && <div className="side-backdrop" onClick={() => setMenu(false)} />}
+      <aside ref={sidebar} id="menu" className={menu ? 'sidebar open' : 'sidebar'} aria-label="Main"
+        onClick={(e) => { if ((e.target as Element).closest('a, .search')) setMenu(false) }}>
         <div className="brand">
           <span className="brand-mark">{icon('M6 12.5l4 4L18 8')}</span>
           ESG Claim Checker
+          <button type="button" className="side-close" aria-label="Close the menu" onClick={() => setMenu(false)}>{icon('M6 6l12 12M18 6L6 18')}</button>
         </div>
         <button type="button" className="search" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH))}>
           Search or go to <span className="kbd" aria-hidden="true">⌘K</span>
@@ -61,11 +80,14 @@ export function Shell({ title, children, wide = false }: { title: string; childr
           </div>
         )}
       </aside>
-      <div className="main">
+      <div className="main" inert={menu}>
         <header className="topbar">
-          <span>{title}</span>
+          <span className="topbar-title">
+            <button ref={menuButton} type="button" className="btn small icon menu-button" aria-label="Open the menu" aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(true)}>{icon('M4 7h16M4 12h16M4 17h16')}</button>
+            {title}
+          </span>
           <span className="topbar-right">
-            <button type="button" className="btn small icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
+            <button type="button" className="btn small icon shortcuts-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
               onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>?</button>
             <ThemeSwitch /><ApiStatus />
           </span>

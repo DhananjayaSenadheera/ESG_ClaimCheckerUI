@@ -385,7 +385,7 @@ section > .dt-wrap { margin-bottom: 16px; }
 .check-right { position: sticky; top: var(--check-top); height: calc(100vh - var(--check-top)); border-left: 1px solid var(--border); background: var(--pane-bg); min-width: 0; }
 @media (max-width: 1100px) {
   .check-split { grid-template-columns: minmax(0, 1fr); }
-  .check-right { position: relative; top: 0; height: 80vh; border-left: 0; border-top: 1px solid var(--border); }
+  .check-right { position: relative; top: 0; height: 80vh; scroll-margin-top: calc(var(--check-top) + 8px); border-left: 0; border-top: 1px solid var(--border); }
 }
 
 /* The report pane. */
@@ -636,3 +636,53 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
 .search-group { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
 .search-note:empty { display: none; }
 .search-note { padding: 0 18px 14px; }
+
+/* Small screens: the menu becomes a drawer, and everything else fits the width. Wide tables scroll in their own box. */
+.topbar-title { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
+.menu-button, .side-close { display: none; }
+.menu-button svg, .side-close svg { width: 18px; height: 18px; }
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .menu-button { display: inline-grid; place-items: center; width: 40px; height: 36px; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 60; width: min(300px, 84vw); height: 100dvh; overscroll-behavior: contain;
+    transform: translateX(-100%); visibility: hidden; transition: transform .18s ease, visibility .18s; }
+  .sidebar.open { transform: none; visibility: visible; }
+  .side-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .45); }
+  .side-close { display: grid; place-items: center; width: 40px; height: 40px; margin: -4px -4px -4px auto; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+  .side-close:focus-visible { outline: 2px solid var(--accent); }
+  .nav a { padding: 11px 10px; }
+  .side-company { padding: 10px 0; }
+  .shortcuts-button, .search .kbd { display: none; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 0 16px; }
+  .topbar-right { gap: 10px; }
+  .theme-switch button { padding: 0 10px; height: 30px; }
+  .theme-switch button span, .topbar-right .status { font-size: 0; gap: 0; }
+  .content, .check-pad { padding: 24px 16px; }
+  .content.wide { padding: 0; }
+  .check-head { position: static; padding: 14px 16px 12px; }
+  .check-page { --check-top: 52px; }
+  .check-left { padding: 20px 16px 32px; }
+  .check-left table[aria-label="All claims found in the report"] .claim-text { min-width: 220px; }
+  .title { font-size: 30px; overflow-wrap: anywhere; }
+  .kpis, .tally, .compare-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare-heads { grid-template-columns: minmax(0, 1fr); }
+  .compare-table th, .compare-table td { padding: 9px 10px; }
+  .inline-form > .field, .inline-form > .btn { flex: 1 1 100%; min-width: 0; }
+  .card-head { flex-wrap: wrap; gap: 4px 12px; }
+  .tally-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .fix-first .claim-text { min-width: 200px; }
+  .compare-kinds > :last-child { grid-column: 1 / -1; }
+  .check-right { height: calc(100dvh - 60px); }
+  .recent li { flex-wrap: wrap; gap: 4px 10px; }
+  .recent .spacer { display: none; }
+  .recent-when { width: auto; margin-left: auto; }
+  .search-hit { flex-wrap: wrap; gap: 0 10px; }
+  .search-label { white-space: normal; flex: 1 1 75%; }
+  .dt-sort { padding: 6px 0; }
+  .crumbs .link { display: inline-block; padding: 5px 0; }
+  /* Under 16px, iPhones zoom the page when a field is tapped. */
+  input, .select-button { font-size: 16px !important; }
+}
+.title + .empty { margin-top: 20px; }

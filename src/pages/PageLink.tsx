@@ -11,7 +11,7 @@ export function PageLink({ reportId, page, claimKey, children, className = 'link
   return (
     <button type="button" className={`${className} link-button${active ? ' is-open' : ''}`} aria-pressed={active}
       aria-label={children === undefined ? `Show page ${page} in the report` : undefined}
-      onClick={() => (claimKey ? viewer.openClaim(claimKey, page) : viewer.openPage(page))}>
+      onClick={() => { if (claimKey) viewer.openClaim(claimKey, page); else viewer.openPage(page); viewer.reveal() }}>
       {text}
     </button>
   )
