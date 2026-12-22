@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { canSignOff } from '../api/checks'
 import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
 import { esgUrl, saveProfile, type CompanyEsg as View, type CompanyForm } from '../api/companyEsg'
 import { useSession } from '../auth/session'
@@ -16,7 +17,9 @@ export function CompanyEsg() {
   const { session } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [company] = useLoad<CompanyDetail>(`/api/v1/companies/${encodeURIComponent(id)}`)
-  const [form] = useLoad<CompanyForm>('/api/v1/company-data/questions')
+  const reviewer = session.state === 'signed-in' && canSignOff(session.me.roles)
+  // The questions depend on the company's industry.
+  const [form, reloadForm] = useLoad<CompanyForm>(`/api/v1/company-data/questions?companyId=${encodeURIComponent(id)}`)
   const [load, reload] = useLoad<View>(esgUrl(id))
   const name = company.state === 'ready' ? company.data.name : ''
   usePageTitle(name ? `ESG score: ${name}` : 'ESG score')
@@ -32,9 +35,9 @@ export function CompanyEsg() {
       <h1 className="title">ESG score</h1>
       <p className="lead">A self-assessment of your own company, from the data you enter. It is not an ESG rating, and it is not for scoring other companies.</p>
       {!v.ready && <div className="empty">Scores are not set up on this server yet. You can still enter the data.</div>}
-      {v.ready && editor && <Setup key={v.profile?.decidedAt ?? 'new'} companyId={id} view={v} onSaved={reload} />}
+      {v.ready && editor && <Setup key={v.profile?.decidedAt ?? 'new'} companyId={id} view={v} onSaved={() => { reload(); reloadForm() }} />}
       {v.ready && <CompanyScoreCard companyId={id} view={v} editor={editor} onScored={reload} />}
-      <CompanyAnswers companyId={id} form={form.data} years={v.years} editor={editor} onSaved={reload} />
+      <CompanyAnswers companyId={id} form={form.data} years={v.years} editor={editor} reviewer={reviewer} onSaved={reload} />
       <CompanyControversies companyId={id} form={form.data} items={v.controversies} editor={editor} onSaved={reload} />
     </>
   )
