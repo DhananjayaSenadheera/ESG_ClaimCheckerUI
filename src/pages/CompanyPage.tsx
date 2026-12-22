@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { stateLabel, startCheck, type CheckView } from '../api/checks'
 import { CompanySbti } from './CompanySbti'
+import { CompanyOffsets } from './CompanyOffsets'
 import { CompanyRegistries } from './CompanyRegistries'
 import { CompanyRulings } from './CompanyRulings'
 import { FilePicker } from '../components/FilePicker'
@@ -48,6 +49,7 @@ export function CompanyPage() {
       )}
       <CompanySbti companyId={c.id} editor={editor} />
       <CompanyRegistries companyId={c.id} editor={editor} />
+      <CompanyOffsets companyId={c.id} editor={editor} />
       <CompanyRulings companyId={c.id} editor={editor} />
     </>
   )

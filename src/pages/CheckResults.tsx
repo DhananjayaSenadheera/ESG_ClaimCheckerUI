@@ -9,7 +9,7 @@ import { BandPills, ScoreValue } from './FixFirst'
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 
 const RELATION: Record<string, string> = { Supports: 'Supports', Contradicts: 'Contradicts', Partial: 'Partly' }
-const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', EtsRegistry: 'Emissions trading registry', Asa: 'ASA ruling', Cma: 'CMA case', Report: 'Report' }
+const SOURCE: Record<string, string> = { Sbti: 'SBTi target dashboard', EtsRegistry: 'Emissions trading registry', OffsetRegistry: 'Carbon offset registries', Asa: 'ASA ruling', Cma: 'CMA case', Report: 'Report' }
 const LABEL_HINT: Record<string, string> = {
   Observed: 'Read from the report: the quote was found on its page.',
   Inferred: 'The quote could not be found on its page, so the claim is not treated as read from the report.',
