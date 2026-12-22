@@ -30,7 +30,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const progress = useCheckProgress(id, ready && FINISHED.includes(ready.state)
     ? { id, state: ready.state, failureReason: ready.failureReason, replayHash: ready.replayHash, finished: true }
     : null)
-  usePageTitle(ready?.subject ? `${ready.subject.company} check` : null)
+  usePageTitle(ready?.subject ? `${ready.subject.company} check` : 'Check')
   const [focus, setFocus] = useState<Focus | null>(null)
   const openClaim = useCallback((key: string | null, page: number) => setFocus((f) => ({ key, page, nonce: (f?.nonce ?? 0) + 1 })), [])
   const viewer = useMemo(() => ({ focus, openClaim: (key: string, page: number) => openClaim(key, page), openPage: (page: number) => openClaim(null, page) }), [focus, openClaim])

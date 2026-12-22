@@ -22,7 +22,7 @@ export function CompanyPage() {
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [load, reload] = useLoad<CompanyDetail>(`/api/v1/companies/${encodeURIComponent(id)}`)
 
-  usePageTitle(load.state === 'ready' ? load.data.name : null)
+  usePageTitle(load.state === 'ready' ? load.data.name : 'Company')
   if (load.state === 'loading') return <Loading label="Loading the company…" lines={5} />
   if (load.state === 'error') return <><h1 className="title">Company</h1><p className="form-error" role="alert">{load.error}</p></>
 

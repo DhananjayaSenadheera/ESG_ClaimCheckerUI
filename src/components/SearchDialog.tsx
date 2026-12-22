@@ -20,6 +20,7 @@ export function SearchDialog() {
   const [companies, setCompanies] = useState<CompanySummary[]>([])
   const [checks, setChecks] = useState<CheckListItem[]>([])
   const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     const show = () => { setQuery(''); setActive(0); setOpen(true) }
@@ -42,6 +43,7 @@ export function SearchDialog() {
       if (c.ok) setCompanies(c.data)
       if (k.ok) setChecks(k.data)
       setFailed(!c.ok || !k.ok)
+      setLoaded(true)
     })
     return () => { live = false }
   }, [open])
@@ -92,7 +94,7 @@ export function SearchDialog() {
             ))}
           </ul>
           <p className="search-note form-hint" role="status">
-            {failed ? 'Some results could not be loaded.' : hits.length === 0 ? 'Nothing matches those words.' : ''}
+            {failed ? 'Some results could not be loaded.' : !loaded ? 'Loading companies and checks…' : hits.length === 0 ? 'Nothing matches those words.' : ''}
           </p>
         </>
       )}

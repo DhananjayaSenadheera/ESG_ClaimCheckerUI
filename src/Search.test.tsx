@@ -36,6 +36,7 @@ describe('search or go to', () => {
     expect(within(list).queryByText('Shell')).toBeNull()
     await userEvent.type(box, '{ArrowDown}{ArrowUp}{Enter}')
     expect(document.querySelector('.search-dialog')).not.toHaveAttribute('open')
+    expect(document.title).toBe('Company · ESG Claim Checker')
     expect(await screen.findByText('Not found.')).toBeInTheDocument() // the company page, which this fake API does not have
   })
 
@@ -47,7 +48,14 @@ describe('search or go to', () => {
     expect(document.title).toBe('Rule sets · ESG Claim Checker')
   })
 
-  it('says when nothing matches, and when a list could not be loaded', async () => {
+  it('says when nothing matches', async () => {
+    openApp()
+    await userEvent.click(await screen.findByRole('button', { name: /Search or go to/ }))
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search pages, companies and checks' }), 'zzz')
+    expect(await screen.findByText('Nothing matches those words.')).toBeInTheDocument()
+  })
+
+  it('says when a list could not be loaded', async () => {
     openApp(500)
     await userEvent.click(await screen.findByRole('button', { name: /Search or go to/ }))
     expect(await screen.findByText('Some results could not be loaded.')).toBeInTheDocument()

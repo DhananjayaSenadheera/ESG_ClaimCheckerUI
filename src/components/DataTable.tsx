@@ -89,7 +89,10 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
   useEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const measure = () => setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+    const measure = () => {
+      setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+      el.style.setProperty('--dt-box', `${el.clientWidth}px`) // an opened row's details are as wide as the box
+    }
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     if (el.firstElementChild) ro.observe(el.firstElementChild)
