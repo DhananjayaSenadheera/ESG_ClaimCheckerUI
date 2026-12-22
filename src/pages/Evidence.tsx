@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLoad } from '../api/companies'
-import { importEu, importSbti, importUk, type RegistrySource, type SbtiSnapshot } from '../api/evidence'
+import { importEu, importOffsets, importSbti, importUk, type RegistrySource, type SbtiSnapshot } from '../api/evidence'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { FilePicker } from '../components/FilePicker'
@@ -15,6 +15,7 @@ export function Evidence() {
   const { session } = useSession()
   const admin = session.state === 'signed-in' && session.me.roles.includes('Admin')
   const [sbti, reloadSbti] = useLoad<{ latest: SbtiSnapshot | null }>('/api/v1/evidence/sbti')
+  const [offsets, reloadOffsets] = useLoad<{ latest: SbtiSnapshot | null }>('/api/v1/evidence/offsets')
   const [registries, reloadRegistries] = useLoad<RegistrySource[]>('/api/v1/evidence/registries')
 
   const reg = (source: string) => (registries.state === 'ready' ? registries.data.find((r) => r.source === source)?.latest ?? null : null)
@@ -25,6 +26,7 @@ export function Evidence() {
       { key: 'eu-op', name: 'EU ETS operators', what: 'Each installation and the company that holds its account', latest: reg('EU ETS operators'), unit: 'installations' },
       { key: 'uk', name: 'UK ETS compliance report', what: 'Installations, account holders and verified emissions, by year', latest: reg('UK ETS compliance report'), unit: 'installations' },
     ] : []),
+    ...(offsets.state === 'ready' ? [{ key: 'offsets', name: 'Carbon offset registries', what: 'Carbon credits retired in Verra, Gold Standard and five other registries, collected by CarbonPlan (OffsetsDB)', latest: offsets.data.latest, unit: 'retirements' }] : []),
   ] : []
 
   return (
@@ -41,6 +43,7 @@ export function Evidence() {
           { key: 'rows', header: 'Rows', align: 'right', cell: (r) => r.latest ? `${r.latest.rows.toLocaleString()} ${r.unit}` : '—', width: '170px' },
         ]} />
       )}
+      {offsets.state === 'error' && <p className="form-error" role="alert">{offsets.error}</p>}
       {registries.state === 'error' && <p className="form-error" role="alert">{registries.error}</p>}
       {admin && (
         <>
@@ -61,6 +64,11 @@ export function Evidence() {
             fetch={async () => { const r = await importUk(); return r.ok ? { ok: true, msg: `Stored ${r.data.rows.toLocaleString()} UK installations.` } : { ok: false, msg: r.error } }}
             uploads={[{ label: 'Or upload the UK compliance report (.xlsx)', accept: '.xlsx', button: 'Choose .xlsx' }]}
             upload={async ([f]) => { const r = await importUk(f); return r.ok ? { ok: true, msg: `Stored ${r.data.rows.toLocaleString()} UK installations.` } : { ok: false, msg: r.error } }}
+            empty={null} />
+          <UpdateCard title="Update the carbon offset registries" fetchLabel="Fetch the offsets file" onDone={reloadOffsets}
+            fetch={async () => { const r = await importOffsets(); return r.ok ? { ok: true, msg: `Stored ${r.data.rows.toLocaleString()} retirements.` } : { ok: false, msg: r.error } }}
+            uploads={[{ label: 'Or upload the OffsetsDB file (.zip)', accept: '.zip', button: 'Choose .zip' }]}
+            upload={async ([f]) => { const r = await importOffsets(f); return r.ok ? { ok: true, msg: `Stored ${r.data.rows.toLocaleString()} retirements.` } : { ok: false, msg: r.error } }}
             empty={null} />
         </>
       )}

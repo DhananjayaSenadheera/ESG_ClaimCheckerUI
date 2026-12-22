@@ -53,6 +53,21 @@ export const searchRegistries = (q: string) => api<RegistryHolder[]>(`/api/v1/ev
 
 export const schemeLabel = (s: string) => (s === 'UK' ? 'UK ETS' : 'EU ETS')
 
+export type OffsetName = { nameKey: string; name: string; credits: number; firstYear: number | null; lastYear: number | null }
+export type CompanyOffsets = { hasData: boolean; asOf: string | null; linked: OffsetName[]; suggestions: OffsetName[]; years: { year: number; registry: string; credits: number }[] }
+
+export const importOffsets = (file?: File) => {
+  if (!file) return api<SbtiSnapshot>('/api/v1/evidence/offsets/import', { method: 'POST' })
+  const form = new FormData()
+  form.append('file', file)
+  return api<SbtiSnapshot>('/api/v1/evidence/offsets/import', { method: 'POST', form })
+}
+
+export const decideOffsetName = (companyId: string, nameKey: string, linked: boolean) =>
+  api(`/api/v1/companies/${encodeURIComponent(companyId)}/offsets`, { method: 'PUT', body: { nameKey, linked } })
+
+export const searchOffsets = (q: string) => api<OffsetName[]>(`/api/v1/evidence/offsets/search?q=${encodeURIComponent(q)}`)
+
 export type RulingHit = { body: 'ASA' | 'CMA'; url: string; title: string; outcome: string | null; date: string | null; summary: string | null; environmental: boolean }
 export type Ruling = { body: 'ASA' | 'CMA'; url: string; title: string; outcome: string; date: string; media: string | null; summary: string | null; environmental: boolean; retrievedAt: string }
 

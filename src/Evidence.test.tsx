@@ -17,6 +17,8 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
     if (key === 'GET /api/v1/companies') return json(200, [])
     if (key === 'GET /api/v1/evidence/registries' && !routes[key]) return json(200, [])
+    if (key === 'GET /api/v1/evidence/offsets' && !routes[key]) return json(200, { latest: null })
+    if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/offsets') && !routes[key]) return json(200, { hasData: false, asOf: null, linked: [], suggestions: [], years: [] })
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/rulings') && !routes[key]) return json(200, { linked: [] })
     if (key.includes('/boundary/match?') && !routes[key]) return json(200, { status: 'NotListed', item: null, reportId: null, reportTitle: null })
     if (key.includes('/registries/ownership?') && !routes[key]) return json(200, { match: 'NotFound', lei: null, legalName: null, entityStatus: null, parentLei: null, parentName: null, parentCountry: null, checkedAt: null, sameName: false })
@@ -161,6 +163,48 @@ describe('evidence', () => {
     const years = await screen.findByRole('table', { name: 'Verified emissions by year' })
     expect(years).toHaveTextContent('1,852,874')
     expect(within(screen.getByRole('table', { name: 'Linked account holders' })).getByRole('button', { name: 'Unlink' })).toBeInTheDocument()
+  })
+
+  it('lets an admin fetch the offset registries', async () => {
+    let latest: unknown = null
+    fakeApi(['Admin'], {
+      'GET /api/v1/evidence/sbti': () => json(200, { latest: snapshot }),
+      'GET /api/v1/evidence/offsets': () => json(200, { latest }),
+      'POST /api/v1/evidence/offsets/import': () => { latest = { ...snapshot, rows: 495403 }; return json(200, latest) },
+    })
+    renderAt('/evidence')
+    await userEvent.click(await screen.findByRole('button', { name: 'Fetch the offsets file' }))
+    expect(await screen.findByText('Stored 495,403 retirements.')).toBeInTheDocument()
+    expect(await within(screen.getByRole('table', { name: 'Outside evidence sources' })).findByText('495,403 retirements')).toBeInTheDocument()
+  })
+
+  it('links a name from the offset registries and shows the credits retired by year', async () => {
+    let linked = false
+    const shell = { nameKey: 'shell', name: 'Shell', credits: 42075172.4, firstYear: 2019, lastYear: 2026 }
+    const partner = { nameKey: 'delta shell partnership', name: 'Delta; Shell partnership', credits: 50, firstYear: 2018, lastYear: 2018 }
+    fakeApi(['Analyst'], {
+      'GET /api/v1/companies/c1': () => json(200, company),
+      'GET /api/v1/companies/c1/sbti': () => json(200, { snapshot: null, decision: 'Undecided', record: null, decidedAt: null, suggestions: [] }),
+      'GET /api/v1/companies/c1/offsets': () => json(200, { hasData: true, asOf: '2026-06-01T20:33:13Z', linked: linked ? [shell] : [], suggestions: linked ? [] : [shell],
+        years: linked ? [{ year: 2025, registry: 'Verra', credits: 10247598 }] : [] }),
+      'GET /api/v1/evidence/offsets/search?q=shell': () => json(200, [shell, partner]),
+      'PUT /api/v1/companies/c1/offsets': (init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ nameKey: 'shell', linked: true })
+        linked = true
+        return json(204)
+      },
+    })
+    renderAt('/companies/c1')
+    const suggested = await screen.findByRole('table', { name: 'Suggested names' })
+    expect(suggested).toHaveTextContent('42,075,172')
+    expect(suggested).toHaveTextContent('2019 to 2026')
+    await userEvent.click(within(suggested).getByRole('button', { name: 'Link to this company' }))
+    expect(await screen.findByRole('table', { name: 'Credits retired by year' })).toHaveTextContent('10,247,598')
+    expect(screen.getByRole('link', { name: 'OffsetsDB by CarbonPlan' })).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search the offset registries by name' }), 'shell{Enter}')
+    const found = await screen.findByRole('table', { name: 'Offset registry search results' })
+    expect(within(found).getByText('Delta; Shell partnership')).toBeInTheDocument()
+    expect(within(found).queryByText('Shell')).toBeNull() // already linked
   })
 
   it('finds ASA rulings for a company and links one about it', async () => {
