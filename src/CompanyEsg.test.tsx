@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { SessionProvider } from './auth/SessionProvider'
+import { features } from './features'
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -53,7 +54,9 @@ const pick = async (name: string | RegExp, option: string) => {
   await userEvent.click(screen.getByRole('combobox', { name }))
   await userEvent.click(await screen.findByRole('option', { name: option }))
 }
-afterEach(() => vi.unstubAllGlobals())
+const shipped = features.esgScore
+beforeEach(() => { features.esgScore = true })
+afterEach(() => { features.esgScore = shipped; vi.unstubAllGlobals() })
 
 describe('company ESG score', () => {
   it('asks for the industry and the own-company confirmation before anything can be scored', async () => {
