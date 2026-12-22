@@ -9,6 +9,7 @@ import { FilePicker } from '../components/FilePicker'
 import { api } from '../api/client'
 import { canEdit, useLoad, type CompanyDetail } from '../api/companies'
 import { useSession } from '../auth/session'
+import { usePageTitle } from '../components/pageTitle'
 import { Loading } from '../components/Loading'
 
 const MAX_MB = 50
@@ -21,6 +22,7 @@ export function CompanyPage() {
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [load, reload] = useLoad<CompanyDetail>(`/api/v1/companies/${encodeURIComponent(id)}`)
 
+  usePageTitle(load.state === 'ready' ? load.data.name : 'Company')
   if (load.state === 'loading') return <Loading label="Loading the company…" lines={5} />
   if (load.state === 'error') return <><h1 className="title">Company</h1><p className="form-error" role="alert">{load.error}</p></>
 

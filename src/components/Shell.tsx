@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import { ApiStatus } from './ApiStatus'
+import { SearchDialog } from './SearchDialog'
 import { Shortcuts } from './Shortcuts'
+import { usePageTitle } from './pageTitle'
+import { OPEN_SEARCH } from './shortcutKeys'
 import { ThemeSwitch } from './ThemeSwitch'
 import { NAV } from './nav'
 import { useSession } from '../auth/session'
@@ -16,6 +19,7 @@ const icon = (d: string) => (
 
 /** The app frame. `wide` gives the page the full width with no padding, for workspaces such as the check page. */
 export function Shell({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
+  usePageTitle(title)
   const { session, signOut } = useSession()
   const me = session.state === 'signed-in' ? session.me : null
   const [companies] = useLoad<CompanySummary[]>('/api/v1/companies', COMPANIES_CHANGED)
@@ -23,13 +27,14 @@ export function Shell({ title, children, wide = false }: { title: string; childr
     <div className="shell">
       <a className="skip-link" href="#main">Skip to the content</a>
       <Shortcuts />
+      <SearchDialog />
       <aside className="sidebar" aria-label="Main">
         <div className="brand">
           <span className="brand-mark">{icon('M6 12.5l4 4L18 8')}</span>
           ESG Claim Checker
         </div>
-        <button type="button" className="search" disabled title="Search arrives with the first checks">
-          Search or go to <span className="kbd">⌘K</span>
+        <button type="button" className="search" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH))}>
+          Search or go to <span className="kbd" aria-hidden="true">⌘K</span>
         </button>
         <nav className="nav">
           {NAV.map((n) => (

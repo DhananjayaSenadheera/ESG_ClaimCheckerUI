@@ -1,6 +1,5 @@
 import { Route, Routes } from 'react-router'
 import { RequireSession } from './auth/RequireSession'
-import { NAV } from './components/nav'
 import { Shell } from './components/Shell'
 import { AcceptInvite } from './pages/AcceptInvite'
 import { Companies } from './pages/Companies'
@@ -10,7 +9,7 @@ import { Checks } from './pages/Checks'
 import { CompanyPage } from './pages/CompanyPage'
 import { Evidence } from './pages/Evidence'
 import { Home } from './pages/Home'
-import { Placeholder } from './pages/Placeholder'
+import { NotFound } from './pages/NotFound'
 import { RuleSets } from './pages/RuleSets'
 import { Settings } from './pages/Settings'
 import { SignOff } from './pages/SignOff'
@@ -31,10 +30,7 @@ export default function App() {
       <Route path="/sign-off" element={<RequireSession><Shell title="Sign-off"><SignOff /></Shell></RequireSession>} />
       <Route path="/rules" element={<RequireSession><Shell title="Rule sets"><RuleSets /></Shell></RequireSession>} />
       <Route path="/settings" element={<RequireSession><Shell title="Settings"><Settings /></Shell></RequireSession>} />
-      {NAV.filter((n) => !['/', '/checks', '/companies', '/evidence', '/rules', '/sign-off', '/settings', '/compare'].includes(n.to)).map((n) => (
-        <Route key={n.to} path={n.to} element={<RequireSession><Shell title={n.label}><Placeholder title={n.label} /></Shell></RequireSession>} />
-      ))}
-      <Route path="*" element={<RequireSession><Shell title="Not found"><Placeholder title="Page not found" /></Shell></RequireSession>} />
+      <Route path="*" element={<RequireSession><Shell title="Not found"><NotFound /></Shell></RequireSession>} />
     </Routes>
   )
 }

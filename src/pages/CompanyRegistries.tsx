@@ -55,12 +55,10 @@ export function CompanyRegistries({ companyId, editor }: { companyId: string; ed
       {header}
       <p className="form-hint">Verified emissions of the company's regulated sites. Checks compare them with the Scope 1 figures in its reports.
         Each account holder's owner is looked up in GLEIF, the global company register, so you can see whether it belongs to this company before linking it.</p>
-      <h3 className="detail-title">Linked account holders</h3>
-      {v.linked.length === 0 ? <p className="form-hint">None linked yet.</p> : holders(v.linked, 'Linked account holders', 'unlink')}
+      {v.linked.length === 0 ? <><h3 className="detail-title">Linked account holders</h3><p className="form-hint">None linked yet.</p></> : holders(v.linked, 'Linked account holders', 'unlink')}
 
       {v.years.length > 0 && (
         <>
-          <h3 className="detail-title">Verified emissions by year</h3>
           <DataTable label="Verified emissions by year" rows={v.years} rowKey={(y) => `${y.scheme}${y.year}`} tools={false} columns={[
             { key: 'scheme', header: 'Registry', cell: (y) => schemeLabel(y.scheme), width: '120px' },
             { key: 'year', header: 'Year', align: 'right', cell: (y) => y.year, width: '90px' },
@@ -72,7 +70,7 @@ export function CompanyRegistries({ companyId, editor }: { companyId: string; ed
 
       {editor && (
         <>
-          {v.suggestions.length > 0 && (<><h3 className="detail-title">Suggested account holders</h3>{holders(v.suggestions, 'Suggested account holders', 'link')}</>)}
+          {v.suggestions.length > 0 && holders(v.suggestions, 'Suggested account holders', 'link')}
           <div className="inline-form card registry-search">
             <label className="field grow">Search the registries by account holder name
               <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void search() }} placeholder="Company name" />

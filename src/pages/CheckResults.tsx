@@ -3,6 +3,7 @@ import { canSignOff, removeExplanation, VERDICTS, type CheckView, type ClaimResu
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { PageLink } from './PageLink'
+import { useViewer } from './viewerContext'
 import { BandPills, ScoreValue } from './FixFirst'
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
@@ -27,6 +28,7 @@ const summaryState = (c: ClaimResult) =>
 
 export function CheckResults({ check, onChanged }: { check: CheckView; onChanged?: () => void }) {
   const { session } = useSession()
+  const viewer = useViewer()
   const reviewer = session.state === 'signed-in' && canSignOff(session.me.roles) && check.state === 'ReadyForSignOff'
   const rows: Row[] = check.claims.map((c, i) => ({ n: i + 1, c }))
   const failed = (c: ClaimResult) => c.rules.filter((r) => r.outcome === 'Failed').length
@@ -39,11 +41,12 @@ export function CheckResults({ check, onChanged }: { check: CheckView; onChanged
         initialSort={{ key: 'page', dir: 'asc' }}
         expand={(r) => <ClaimDetail claim={r.c} reportId={check.reportId} checkId={check.id} canRemove={reviewer} onChanged={onChanged} />}
         expandLabel={(r) => `Show details for: ${r.c.claim}`}
+        onExpand={(r) => viewer?.openClaim(r.c.key, r.c.page)}
         empty="The report has no environmental claims to check."
         columns={[
           {
             key: 'claim', header: 'Claim', value: (r) => `${r.c.claim} ${r.c.quote}`, filter: 'text',
-            cell: (r) => <span className="claim-text">{r.c.claim}</span>,
+            cell: (r) => <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} className="claim-text claim-open">{r.c.claim}</PageLink>,
           },
           { key: 'page', header: 'Page', value: (r) => r.c.page, align: 'right', width: '64px', cell: (r) => <PageLink reportId={check.reportId} page={r.c.page} claimKey={r.c.key} /> },
           { key: 'type', header: 'Type', value: (r) => r.c.claimType, filter: 'select', width: '120px', cell: (r) => r.c.claimType },

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Select } from './Select'
 
 /** One column of a {@link DataTable}. */
@@ -29,6 +29,8 @@ type Props<T> = {
   expand?: (row: T) => ReactNode
   /** Says how to open a row, for screen readers ("Show evidence"). */
   expandLabel?: (row: T) => string
+  /** Called when a row is opened (not when it is closed). */
+  onExpand?: (row: T) => void
   empty?: ReactNode
   initialSort?: Sort
   /** Off for small tables that do not need the filter row or toolbar. */
@@ -42,7 +44,7 @@ const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
  * headers, a sticky header, a row count with "Clear filters", and rows that open
  * to show details.
  */
-export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, empty, initialSort = null, tools = true }: Props<T>) {
+export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, onExpand, empty, initialSort = null, tools = true }: Props<T>) {
   const [sort, setSort] = useState<Sort>(initialSort)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -76,9 +78,26 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
     setSort((s) => (s?.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null))
   }
 
-  function toggleRow(key: string) {
+  function toggleRow(key: string, row: T) {
+    if (!open.has(key)) onExpand?.(row)
     setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n })
   }
+
+  // A table wider or taller than its box scrolls inside it: make that box reachable by keyboard, but only then.
+  const box = useRef<HTMLDivElement>(null)
+  const [scrolls, setScrolls] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+      el.style.setProperty('--dt-box', `${el.clientWidth}px`) // an opened row's details are as wide as the box
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [])
 
   return (
     <div className="dt-wrap">
@@ -89,11 +108,11 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
         {tools && filtering && <button type="button" className="btn small" onClick={() => setFilters({})}>Clear filters</button>}
         <span className="dt-spacer" />
       </div>
-      <div className="dt-scroll">
+      <div className="dt-scroll" ref={box} {...(scrolls ? { tabIndex: 0, role: 'group', 'aria-label': `${label}, scrollable` } : {})}>
         <table className="dt" aria-label={label}>
           <thead>
             <tr>
-              {expand && <th className="dt-expand-col" aria-label="Open" />}
+              {expand && <th className="dt-expand-col"><span className="sr-only">Open</span></th>}
               {columns.map((c) => {
                 const active = sort?.key === c.key
                 return (
@@ -103,16 +122,16 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
                       <button type="button" className="dt-sort" onClick={() => toggleSort(c.key)}>
                         {c.header}<span className="dt-arrow" aria-hidden="true">{active ? (sort!.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
                       </button>
-                    ) : c.header}
+                    ) : c.header || <span className="sr-only">Actions</span>}
                   </th>
                 )
               })}
             </tr>
             {tools && columns.some((c) => c.filter) && (
               <tr className="dt-filters">
-                {expand && <th />}
+                {expand && <td />}
                 {columns.map((c) => (
-                  <th key={c.key}>
+                  <td key={c.key}>
                     {c.filter === 'text' && (
                       <input type="search" aria-label={`Filter ${c.header}`} placeholder="Filter…" value={filters[c.key] ?? ''}
                         onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))} />
@@ -122,7 +141,7 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
                         onChange={(v) => setFilters((f) => ({ ...f, [c.key]: v }))}
                         options={[{ value: '', label: 'All' }, ...(options[c.key] ?? []).map((o) => ({ value: o, label: c.optionLabel ? c.optionLabel(o) : o }))]} />
                     )}
-                  </th>
+                  </td>
                 ))}
               </tr>
             )}
@@ -145,14 +164,14 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
                   <tr className={isOpen ? 'dt-open' : undefined}>
                     {expand && (
                       <td className="dt-expand-col">
-                        <button type="button" className="dt-toggle" aria-expanded={isOpen} aria-label={expandLabel ? expandLabel(r) : 'Show details'} onClick={() => toggleRow(key)}>
+                        <button type="button" className="dt-toggle" aria-expanded={isOpen} aria-label={expandLabel ? expandLabel(r) : 'Show details'} onClick={() => toggleRow(key, r)}>
                           <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
                         </button>
                       </td>
                     )}
                     {columns.map((c) => <td key={c.key} className={c.align === 'right' ? 'num' : undefined}>{c.cell(r)}</td>)}
                   </tr>
-                  {expand && isOpen && <tr className="dt-detail"><td colSpan={span}>{expand(r)}</td></tr>}
+                  {expand && isOpen && <tr className="dt-detail"><td colSpan={span}><div className="dt-detail-box">{expand(r)}</div></td></tr>}
                 </Fragment>
               )
             })}

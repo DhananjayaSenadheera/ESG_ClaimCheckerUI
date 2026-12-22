@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useLoad } from '../api/companies'
+import { formatRulingDate } from '../api/dates'
 import { linkRuling, outcomeTone, searchRulings, type Ruling, type RulingHit } from '../api/evidence'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
@@ -41,13 +42,12 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
     <section aria-label="ASA rulings and CMA cases">
       {header}
       <p className="form-hint">Rulings against the company on environmental claims are flagged on similar claims in its checks.</p>
-      <h3 className="detail-title">Linked to this company</h3>
-      {load.data.linked.length === 0 ? <p className="form-hint">None linked yet.</p> : (
+      {load.data.linked.length === 0 ? <><h3 className="detail-title">Linked to this company</h3><p className="form-hint">None linked yet.</p></> : (
         <DataTable label="Rulings and cases linked to this company" rows={load.data.linked} rowKey={(r) => r.url} tools={false} columns={[
           { key: 'body', header: 'Body', cell: (r) => r.body, width: '70px' },
           { key: 'title', header: 'Ruling or case', cell: (r) => <><a className="link" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{r.summary && <span className="claim-meta">{r.summary.length > 180 ? `${r.summary.slice(0, 180)}…` : r.summary}</span>}<BoundaryWarning companyId={companyId} name={r.title} /></> },
           { key: 'outcome', header: 'Outcome', cell: (r) => <Outcome value={r.outcome} />, width: '170px' },
-          { key: 'date', header: 'Date', cell: (r) => r.date, width: '130px' },
+          { key: 'date', header: 'Date', cell: (r) => formatRulingDate(r.date), width: '130px' },
           { key: 'env', header: 'Green claims', cell: (r) => (r.environmental ? 'Yes' : 'No'), width: '110px' },
           ...(editor ? [{ key: 'act', header: '', width: '100px', cell: (r: Ruling) => <button type="button" className="btn small" disabled={busy !== null} onClick={() => void link(r.url, false)}>Unlink</button> }] : []),
         ]} />
@@ -66,7 +66,7 @@ export function CompanyRulings({ companyId, editor }: { companyId: string; edito
               { key: 'body', header: 'Body', cell: (h) => h.body, width: '70px' },
               { key: 'title', header: 'Ruling or case', cell: (h) => <><a className="link" href={h.url} target="_blank" rel="noopener noreferrer">{h.title}</a>{h.summary && <span className="claim-meta">{h.summary}</span>}<BoundaryWarning companyId={companyId} name={h.title} /></> },
               { key: 'outcome', header: 'Outcome', cell: (h) => <Outcome value={h.outcome} />, width: '150px' },
-              { key: 'date', header: 'Date', cell: (h) => h.date ?? '—', width: '130px' },
+              { key: 'date', header: 'Date', cell: (h) => formatRulingDate(h.date), width: '130px' },
               { key: 'env', header: 'Green claims', cell: (h) => (h.environmental ? 'Likely' : '—'), width: '110px' },
               { key: 'act', header: '', width: '170px', cell: (h) => <button type="button" className="btn small" disabled={busy !== null} onClick={() => void link(h.url, true)}>{busy === h.url ? 'Linking…' : 'About this company'}</button> },
             ]} />

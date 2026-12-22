@@ -10,6 +10,7 @@ import { ReportViewer } from './ReportViewer'
 import { ViewerContext, type Focus } from './viewerContext'
 import { SignOffPanel } from './SignOffPanel'
 import { ReportCoverage } from './ReportCoverage'
+import { usePageTitle } from '../components/pageTitle'
 import { Loading } from '../components/Loading'
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString()
@@ -29,6 +30,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const progress = useCheckProgress(id, ready && FINISHED.includes(ready.state)
     ? { id, state: ready.state, failureReason: ready.failureReason, replayHash: ready.replayHash, finished: true }
     : null)
+  usePageTitle(ready?.subject ? `${ready.subject.company} check` : 'Check')
   const [focus, setFocus] = useState<Focus | null>(null)
   const openClaim = useCallback((key: string | null, page: number) => setFocus((f) => ({ key, page, nonce: (f?.nonce ?? 0) + 1 })), [])
   const viewer = useMemo(() => ({ focus, openClaim: (key: string, page: number) => openClaim(key, page), openPage: (page: number) => openClaim(null, page) }), [focus, openClaim])
@@ -72,7 +74,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const check = load.data
   const state = progress?.state ?? check.state
   const failed = state === 'Failed'
-  const current = STEPS.findIndex((s) => s.state === state)
+  const current = STEPS.findIndex((s) => s.state === (failed ? check.failedStep : state))
 
   async function retry() {
     setRetrying(true); setRetryError(null)
@@ -116,11 +118,11 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
         <div className="card-head"><span>Progress</span><span className="progress-status">{!failed && !done && <WorkingMark />}<span className="status" role="status">{failed ? 'Failed' : done ? 'Ready' : STEPS[Math.max(current, 0)]?.label ?? state}</span></span></div>
         {!done && <ol className="steps">
           {STEPS.map((s, i) => {
-            const status = failed ? (i < current ? 'done' : 'todo') : i < current || state === 'ReadyForSignOff' ? 'done' : i === current ? 'now' : 'todo'
+            const status = failed ? (i < current ? 'done' : i === current ? 'failed' : 'todo') : i < current || state === 'ReadyForSignOff' ? 'done' : i === current ? 'now' : 'todo'
             return (
               <li key={s.state} className={`step ${status}`} aria-current={status === 'now' ? 'step' : undefined}>
-                <span className="step-n" aria-hidden="true">{status === 'done' ? '✓' : i + 1}</span>
-                <div><h3>{s.label}</h3><p>{s.hint}</p></div>
+                <span className="step-n" aria-hidden="true">{status === 'done' ? '✓' : status === 'failed' ? '×' : i + 1}</span>
+                <div><h3>{s.label}{status === 'failed' && <span className="step-stopped"> · stopped here</span>}</h3><p>{s.hint}</p></div>
               </li>
             )
           })}

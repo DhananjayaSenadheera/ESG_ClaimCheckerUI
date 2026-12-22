@@ -110,6 +110,29 @@ describe('checks', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('marks the step a failed check stopped at', async () => {
+    fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => json(200, check('Failed', { failureReason: 'Stopped.', failedStep: 'Scoring' })) })
+    renderAt('/checks/k1')
+    const steps = within(await screen.findByRole('region', { name: 'Progress' })).getAllByRole('listitem')
+    expect(steps.map((s) => s.className)).toEqual(['step done', 'step done', 'step failed', 'step todo', 'step todo', 'step todo'])
+    expect(steps[2]).toHaveTextContent('Checking the claims · stopped here')
+  })
+
+  it('lists every past check, for viewers too', async () => {
+    fakeApi(['Viewer'], {
+      'GET /api/v1/companies': () => json(200, []),
+      'GET /api/v1/checks': () => json(200, [
+        { checkId: 'k1', companyId: 'c1', company: 'Tesco PLC', report: 'Annual report', year: 2025, state: 'SignedOff', startedAt: '2026-12-20T10:00:00Z', claims: 80 },
+        { checkId: 'k2', companyId: 'c1', company: 'Tesco PLC', report: 'Annual report', year: 2026, state: 'Failed', startedAt: '2026-12-21T10:00:00Z', claims: 0 },
+      ]),
+    })
+    renderAt('/checks')
+    const table = await screen.findByRole('table', { name: 'All checks' })
+    const links = within(table).getAllByRole('link', { name: /Annual report/ })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/checks/k2', '/checks/k1']) // newest first
+    expect(within(table).getByText('Signed off')).toBeInTheDocument()
+  })
+
   it('viewers can follow a check but not retry or start one', async () => {
     fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => json(200, check('Failed', { failureReason: 'Stopped.' })) })
     renderAt('/checks/k1')

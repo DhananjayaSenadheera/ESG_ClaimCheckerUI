@@ -56,7 +56,8 @@
   --text: #ececef;
   --text-muted: #a1a1aa;
   --accent: #8f7ff0;
-  --accent-text: #ffffff;
+  /* Dark letters: white on this lighter purple is too faint to read. */
+  --accent-text: #111113;
   --accent-hover: #a397f5;
   --ok: #7fbf9a;
   --warn: #d2ad66;
@@ -218,8 +219,8 @@ a.btn { display: inline-flex; }
 .dt th:last-child, .dt td:last-child { border-right: 0; }
 .dt tbody tr:last-child td { border-bottom: 0; }
 .dt thead th { position: sticky; top: 0; z-index: 1; background: var(--page-bg); font-family: var(--font-mono); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); white-space: nowrap; }
-.dt thead tr:last-child th { border-bottom: 2px solid var(--line-strong); }
-.dt thead tr.dt-filters th { top: 35px; background: var(--surface); padding: 5px 6px; text-transform: none; letter-spacing: 0; }
+.dt thead tr:last-child th, .dt thead tr:last-child td { border-bottom: 2px solid var(--line-strong); }
+.dt thead tr.dt-filters td { position: sticky; z-index: 1; top: 35px; background: var(--surface); padding: 5px 6px; text-transform: none; letter-spacing: 0; }
 .dt-filters input, .dt-filters select { width: 100%; min-width: 80px; font: inherit; font-family: var(--font-sans); font-size: 12px; border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; background: var(--surface); color: var(--text); }
 .dt .num { text-align: right; font-variant-numeric: tabular-nums; }
 .dt-sort { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
@@ -231,6 +232,8 @@ th[aria-sort] .dt-arrow { opacity: 1; color: var(--accent); }
 .dt-expand-col { width: 34px; text-align: center !important; }
 .dt-toggle { background: none; border: 1px solid var(--border); border-radius: 5px; width: 22px; height: 22px; cursor: pointer; color: var(--text-muted); line-height: 1; }
 .dt-detail td { background: var(--page-bg) !important; padding: 14px 18px; }
+/* As wide as the visible box, not the whole table, so details never need sideways scrolling to read. */
+.dt-detail-box { position: sticky; left: 18px; width: calc(var(--dt-box, 100%) - 38px); }
 .dt-empty { text-align: center !important; color: var(--text-muted); padding: 24px !important; }
 
 .claim-text { display: block; font-weight: 500; }
@@ -422,7 +425,7 @@ section > .dt-wrap { margin-bottom: 16px; }
 .claim-open { color: var(--text); font-weight: 500; }
 .claim-open:hover { color: var(--accent); }
 .sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; box-sizing: border-box; }
-.check-left table[aria-label="Claims"] { min-width: 1150px; }
+.check-left table[aria-label="All claims found in the report"] .claim-text { min-width: 300px; }
 .viewer-issues { min-width: 0; width: 170px; }
 .viewer-bar { flex-wrap: nowrap; gap: 8px; }
 .viewer-zoom-value { min-width: 44px; }
@@ -527,8 +530,8 @@ section > .dt-wrap { margin-bottom: 16px; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 @media (max-width: 1200px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dash-grid { grid-template-columns: 1fr; } }
 /* Compare checks. */
-.compare-pick { display: flex; gap: 16px; padding: 16px 18px; flex-wrap: wrap; }
-.compare-pick .field { min-width: 240px; }
+.compare-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 16px 18px; }
+@media (max-width: 1000px) { .compare-pick { grid-template-columns: minmax(0, 1fr); } }
 .compare-heads { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
 .compare-head-body { display: flex; flex-direction: column; gap: 4px; padding: 12px 18px 16px; }
 .compare-kinds { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -609,3 +612,27 @@ kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--li
 @keyframes working-turn { to { transform: rotate(360deg); } }
 @keyframes working-breathe { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: .55; scale: .82; } }
 @media (prefers-reduced-motion: reduce) { .working-mark { animation: working-breathe 2s ease-in-out infinite; } }
+
+/* A line of explanation never touches the table under it. */
+.form-hint + .dt-wrap { margin-top: 12px; }
+.check-left > .form-hint { margin-bottom: 16px; }
+.compare-note { padding: 12px 18px; border-top: 1px solid var(--border); }
+
+/* The step a failed check stopped at. */
+.step.failed .step-n, :root[data-theme='dark'] .step.failed .step-n { border-color: var(--bad); color: var(--bad); }
+.step-stopped { color: var(--bad); font-weight: 500; }
+
+/* Search or go to. */
+.sidebar .search { cursor: pointer; }
+.sidebar .search:hover { border-color: #3a3a3f; color: var(--sidebar-text); }
+.search-dialog { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0; width: min(620px, 92vw); margin-top: 12vh; box-shadow: 0 20px 50px -20px var(--shadow); overflow: hidden; }
+.search-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.search-input { width: 100%; height: 52px; padding: 0 18px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 16px; outline: none; }
+.search-results { list-style: none; margin: 0; padding: 6px; max-height: 52vh; overflow: auto; }
+.search-hit { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; cursor: pointer; }
+.search-hit.active { background: var(--row-open); }
+.search-label { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-hit .form-hint { white-space: nowrap; }
+.search-group { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+.search-note:empty { display: none; }
+.search-note { padding: 0 18px 14px; }
