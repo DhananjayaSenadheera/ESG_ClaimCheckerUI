@@ -124,13 +124,61 @@ describe('checks', () => {
     answer = 200 // the server is back
     await wait(6_000)
     expect(sources).toHaveLength(before + 1)
-    answer = 401 // signed out elsewhere: no use in asking again
+    answer = 403 // no access any more: no use in asking again
     act(() => sources.at(-1)!.fail(2))
     await wait(6_000)
     answer = 200
     await wait(60_000)
     expect(sources).toHaveLength(before + 1)
     vi.useRealTimers()
+  })
+
+  // What the server says when the browser has given up on the live stream.
+  async function streamLost(then: () => Response) {
+    const sources: EventTarget[] = []
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      static readonly CLOSED = 2
+      readyState = 0
+      constructor() { super(); sources.push(this) }
+      close() { this.readyState = 2 }
+    })
+    let me = 200
+    let answer = () => json(200, check('Queued'))
+    const f = fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => answer() })
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url === '/api/v1/me' && me !== 200 ? Promise.resolve(json(me, {})) : f(url, init)))
+    renderAt('/checks/k1')
+    await screen.findByRole('heading', { name: 'Claim Check' })
+    const opened = sources.length
+    vi.useFakeTimers()
+    answer = () => { const res = then(); if (res.status === 401) me = 401; return res }
+    act(() => { Object.assign(sources.at(-1)!, { readyState: 2 }).dispatchEvent(new Event('error')) })
+    await act(() => vi.advanceTimersByTimeAsync(5_500))
+    return { since: () => sources.length - opened, answers: (next: () => Response) => { answer = next }, wait: (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms)) }
+  }
+
+  it('asks again when the answer about a running check is cut off', async () => {
+    const cut = () => new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"id":')); c.error(new TypeError('cut off')) } }), { status: 200 })
+    const stream = await streamLost(cut)
+    expect(stream.since()).toBe(0)
+    stream.answers(() => new Response('{"id":"k1","sta', { status: 200 })) // cut off, but ended like a whole one
+    await stream.wait(5_500)
+    expect(stream.since()).toBe(0)
+    stream.answers(() => json(200, check('Scoring')))
+    await stream.wait(5_500)
+    expect(stream.since()).toBe(1)
+  })
+
+  it('asks to sign in when the session ends while a check runs', async () => {
+    const stream = await streamLost(() => json(401, {}))
+    vi.useRealTimers()
+    expect(await screen.findByRole('button', { name: /sign in|continue/i })).toBeInTheDocument()
+    expect(stream.since()).toBe(0)
+  })
+
+  it('opens no stream for a check that finished meanwhile', async () => {
+    const stream = await streamLost(() => json(200, check('ReadyForSignOff', { completedAt: '2026-12-20T20:05:00Z' })))
+    await stream.wait(10_000)
+    expect(stream.since()).toBe(0)
   })
 
   it('shows why a check failed and lets an analyst retry it', async () => {

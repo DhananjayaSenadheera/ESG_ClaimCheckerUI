@@ -13,6 +13,7 @@ const FALLBACK: Record<number, string> = {
 
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; form?: FormData } = {}): Promise<ApiResult<T>> {
   let res: Response
+  let json: unknown = undefined
   try {
     res = await fetch(path, {
       method: init.method ?? 'GET',
@@ -25,9 +26,13 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
     return { ok: false, status: 0, error: FALLBACK[0] }
   }
 
-  const text = await res.text()
-  let json: unknown = undefined
-  try { json = text ? JSON.parse(text) : undefined } catch { /* not JSON */ }
+  try {
+    const text = await res.text()
+    if (text) json = JSON.parse(text)
+  } catch {
+    // The answer was cut off halfway. An error still says enough without its text, but half the data is no data.
+    if (res.ok) return { ok: false, status: 0, error: FALLBACK[0] }
+  }
 
   if (res.ok) return { ok: true, status: res.status, data: json as T }
   const { error: message, problems } = (json ?? {}) as { error?: unknown; problems?: unknown }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSession } from '../auth/session'
 import { api } from './client'
 
 /** What the step 3 verifier found about a claim's explanation. */
@@ -81,22 +82,28 @@ export const retryCheck = (checkId: string) => api<CheckView>(`/api/v1/checks/${
 
 /**
  * Follows a check while it runs: the live event stream where the browser has one, otherwise a short poll.
- * Returns the latest progress; `null` until the first answer.
+ * Returns the latest progress; `null` until the first answer. When the session has ended, the person signs in first.
  */
 export function useCheckProgress(checkId: string, initial: CheckProgress | null, pollMs = 2000): CheckProgress | null {
   const [progress, setProgress] = useState<CheckProgress | null>(initial)
   const done = progress?.finished ?? false
+  const { refresh } = useSession()
 
   useEffect(() => {
     if (done) return
     let live = true
-    const ask = async () => {
+    /** Shows how far the check is, and says whether to go on, not to, or to ask again later. */
+    const ask = async (): Promise<'follow' | 'stop' | 'later'> => {
       const res = await api<CheckView>(`/api/v1/checks/${encodeURIComponent(checkId)}`)
-      if (live && res.ok) {
-        const c = res.data
-        setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished: FINISHED.includes(c.state) })
+      if (!live) return 'stop'
+      if (!res.ok) {
+        if (res.status === 401) void refresh()
+        return [401, 403, 404].includes(res.status) ? 'stop' : 'later'
       }
-      return res.status
+      const c = res.data
+      const finished = FINISHED.includes(c.state)
+      setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished })
+      return finished ? 'stop' : 'follow'
     }
     if (typeof EventSource !== 'undefined') {
       let source: EventSource
@@ -113,10 +120,10 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
       }
       // The stream does not say what the error was, so ask for the check first: signed out, no access and not found are final.
       const resume = async () => {
-        const status = await ask()
-        if (!live || [401, 403, 404].includes(status)) return
-        if (status === 200) open()
-        else again = setTimeout(resume, 5000)
+        const next = await ask()
+        if (!live) return
+        if (next === 'follow') open()
+        else if (next === 'later') again = setTimeout(resume, 5000)
       }
       open()
       return () => { live = false; clearTimeout(again); source.close() }
@@ -124,7 +131,7 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
     void ask()
     const timer = setInterval(() => void ask(), pollMs)
     return () => { live = false; clearInterval(timer) }
-  }, [checkId, done, pollMs])
+  }, [checkId, done, pollMs, refresh])
 
   return progress
 }
