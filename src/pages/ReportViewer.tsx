@@ -1,16 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rankFixFirst, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
 import { useLoad } from '../api/companies'
 import { Select } from '../components/Select'
 import { loadPdf, renderPage, type Pdf } from '../pdf'
 import { BandPills } from './FixFirst'
+import { curve, RELATION, SOURCE, trailOf, type Placed, type Stop } from './proofTrail'
 import { pdfPageUrl, type Focus } from './viewerContext'
 
-type Box = { key: string; page: number; x: number; y: number; width: number; height: number; exact: boolean }
-type MapData = { pages: { page: number; width: number; height: number }[]; quotes: Box[] }
-type Pin = { box: Box; claim: ClaimResult; n: number | null; at: { x: number; y: number } }
+type MapData = { pages: { page: number; width: number; height: number }[]; quotes: Placed[]
+  /** Where the claims' evidence is. Missing on older API responses. */
+  evidence?: Placed[] }
+type Pin = { box: Placed; claim: ClaimResult; n: number | null; at: { x: number; y: number } }
 
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
+/** How long Play stays on each stop. */
+const STOP_MS = 3500
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]
 
 /** Pins sit just left of a quote's first line, and move down a little when they would cover another. */
@@ -26,14 +31,17 @@ function layout(pins: Omit<Pin, 'at'>[]): Pin[] {
 
 /**
  * The report beside the results: one page at a time, zoomable, with a pin on every claim's words and an animated
- * marker on the claim the person opened. The claim is shown above the page.
+ * marker on the claim the person opened. The claim is shown above the page with its proof trail: the stops from the
+ * claim to each piece of its evidence, drawn on the page and played one by one on request.
  */
-export function ReportViewer({ check, focus, onSelect }: { check: CheckView; focus: Focus | null; onSelect: (key: string | null, page: number) => void }) {
+export function ReportViewer({ check, focus, onSelect }: { check: CheckView; focus: Focus | null; onSelect: (key: string | null, page: number, evidence?: number | null) => void }) {
   const [load] = useLoad<MapData>(`/api/v1/checks/${encodeURIComponent(check.id)}/map`)
   const [pdf, setPdf] = useState<Pdf | null>(null)
   const [pdfError, setPdfError] = useState(false)
   const [zoom, setZoom] = useState(1)
-  const [showPages, setShowPages] = useState(false)
+  // The thumbnails close on any move, so what was opened is never hidden behind them.
+  const [pagesAt, setPagesAt] = useState<number | null>(null)
+  const showPages = pagesAt !== null && pagesAt === (focus?.nonce ?? 0)
   const [fit, setFit] = useState(560)
   const area = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLSpanElement>(null)
@@ -68,11 +76,34 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
 
   const pageCount = load.state === 'ready' ? load.data.pages.length : 0
   const first = pins.filter((p) => p.n !== null).sort((a, b) => a.n! - b.n!)[0]
-  const page = focus?.page ?? first?.box.page ?? 1
   // Before anything is opened, the pane shows number 1 of "Fix this first", marked.
-  const selected = focus ? (focus.key ? pins.find((p) => p.claim.key === focus.key) ?? null : null) : first ?? null
+  const claim = focus ? (focus.key ? check.claims.find((c) => c.key === focus.key) ?? null : null) : first?.claim ?? null
+  const pin = claim ? pins.find((p) => p.claim.key === claim.key) ?? null : null
+  const trail = useMemo(() => (claim && load.state === 'ready' ? trailOf(claim, pin?.box ?? null, load.data.evidence ?? []) : []), [claim, pin, load])
+  const stop = trail.find((s) => s.evidence === (focus?.evidence ?? null)) ?? null
+  const page = stop?.box?.page ?? focus?.page ?? first?.box.page ?? 1
   const size = load.state === 'ready' ? load.data.pages[page - 1] : undefined
   const width = Math.round(fit * zoom)
+
+  // Play moves the focus itself and remembers which move it made: any other move, from anywhere, ends it.
+  const nonce = focus?.nonce ?? 0
+  const [played, setPlayed] = useState<number | null>(null)
+  const playing = played !== null && played === nonce
+  const stops = trail.filter((s) => s.page !== null)
+  const goTo = (s: Stop) => { if (claim && s.page !== null) onSelect(claim.key, s.page, s.evidence) }
+  const at = stops.findIndex((s) => s === stop)
+  // Goes on from where it was paused; from the claim or the last stop it starts at the beginning.
+  const play = () => { goTo(at > 0 && at < stops.length - 1 ? stops[at + 1] : stops[0]); setPlayed(nonce + 1) }
+  const step = useEffectEvent(() => {
+    const next = stops[at + 1]
+    if (next) { goTo(next); setPlayed(nonce + 1) } else setPlayed(null)
+  })
+  // One timer per stop, so a redraw in between does not start the wait again.
+  useEffect(() => {
+    if (!playing) return
+    const timer = setTimeout(step, STOP_MS)
+    return () => clearTimeout(timer)
+  }, [playing, nonce])
 
   // Bring the marker into view whenever a claim is opened or the zoom changes.
   useEffect(() => {
@@ -81,8 +112,8 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
     if (!m || !el) return
     const top = m.offsetTop + m.offsetHeight / 2 - el.clientHeight / 2
     const left = m.offsetLeft + m.offsetWidth / 2 - el.clientWidth / 2
-    el.scrollTo?.({ top: Math.max(0, top), left: Math.max(0, left), behavior: 'smooth' })
-  }, [focus?.nonce, zoom, selected?.claim.key, width])
+    el.scrollTo?.({ top: Math.max(0, top), left: Math.max(0, left), behavior: calm() ? 'auto' : 'smooth' })
+  }, [focus?.nonce, zoom, claim?.key, page, width])
 
   const issuePages = useMemo(() => {
     const counts = new Map<number, number>()
@@ -107,7 +138,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
   return (
     <section className="viewer" aria-label="Report">
       <div className="viewer-bar" role="toolbar" aria-label="Report controls">
-        <button type="button" className={`btn small${showPages ? ' on' : ''}`} aria-pressed={showPages} onClick={() => setShowPages((s) => !s)}>Pages</button>
+        <button type="button" className={`btn small${showPages ? ' on' : ''}`} aria-pressed={showPages} onClick={() => setPagesAt(showPages ? null : focus?.nonce ?? 0)}>Pages</button>
         <div className="viewer-group">
           <button type="button" className="btn small icon" onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">‹</button>
           <span className="viewer-pageno" aria-live="polite">Page {page}{pageCount ? ` of ${pageCount}` : ''}</span>
@@ -128,16 +159,17 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
         </div>
       </div>
 
-      {selected ? (
+      {claim ? (
         <div className="viewer-claim" aria-label="Selected claim" role="group">
-          {selected.n !== null && <span className={`rank band-${selected.claim.score?.band}`}>{selected.n}</span>}
+          {pin && pin.n !== null && <span className={`rank band-${claim.score?.band}`}>{pin.n}</span>}
           <div className="viewer-claim-text">
-            <p className="viewer-claim-title">{selected.claim.claim}</p>
+            <p className="viewer-claim-title">{claim.claim}</p>
             <p className="form-hint">
-              Page {selected.box.page} · {verdictLabel(selected.claim.verdict)}{selected.claim.score?.fixFirst ? ` · fix first: ${selected.claim.score.fixFirst}` : ''}
+              Page {pin?.box.page ?? claim.page} · {verdictLabel(claim.verdict)}{claim.score?.fixFirst ? ` · fix first: ${claim.score.fixFirst}` : ''}
             </p>
+            {trail.length > 0 && <Trail stops={trail} current={stop} playing={playing} onPick={goTo} onPlay={play} onPause={() => setPlayed(null)} />}
           </div>
-          <BandPills c={selected.claim} />
+          <BandPills c={claim} />
           <button type="button" className="btn small icon" onClick={() => onSelect(null, page)} aria-label="Close the claim">×</button>
         </div>
       ) : (
@@ -146,7 +178,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
 
       {showPages && load.state === 'ready' && (
         <PageGrid pdf={pdf} pages={load.data.pages} info={pageInfo} current={page}
-          onPick={(p) => { setShowPages(false); go(p) }} />
+          onPick={go} />
       )}
       <div className="viewer-area" ref={area} hidden={showPages} tabIndex={0} role="region" aria-label={`Page ${page} of the report`}
         onKeyDown={(e) => {
@@ -157,25 +189,99 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
         }}>
         {load.state === 'loading' && <p className="form-hint viewer-note" role="status">Opening the report…</p>}
         {(load.state === 'error' || pdfError) && <p className="form-error viewer-note" role="alert">The report could not be shown.</p>}
+        {load.state === 'ready' && size && <TrailAway stops={trail} page={page} onPick={goTo} />}
         {load.state === 'ready' && size && (
           <PageCanvas pdf={pdf} page={page} width={width} aspect={size.height / size.width}>
             {pins.filter((p) => p.box.page === page).map((p) => (
               <button key={p.claim.key} type="button"
-                className={`map-pin band-${p.claim.score?.band ?? 'none'}${p.n === null ? ' dot' : ''}${selected?.claim.key === p.claim.key ? ' active' : ''}`}
+                className={`map-pin band-${p.claim.score?.band ?? 'none'}${p.n === null ? ' dot' : ''}${claim?.key === p.claim.key ? ' active' : ''}`}
                 style={{ left: `max(${(p.at.x * 100).toFixed(2)}%, 24px)`, top: `${p.at.y * 100}%` }}
-                aria-label={`${p.n !== null ? `Number ${p.n}, ` : ''}${p.claim.claim}`} aria-pressed={selected?.claim.key === p.claim.key}
+                aria-label={`${p.n !== null ? `Number ${p.n}, ` : ''}${p.claim.claim}`} aria-pressed={claim?.key === p.claim.key}
                 title={p.claim.claim} onClick={() => onSelect(p.claim.key, p.box.page)}>
                 {p.n ?? ''}
               </button>
             ))}
-            {selected && selected.box.page === page && (
-              <span ref={marker} key={focus?.nonce} className="claim-marker" aria-hidden="true"
-                style={{ left: `${selected.box.x * 100}%`, top: `${selected.box.y * 100}%`, width: `${selected.box.width * 100}%`, height: `${selected.box.height * 100}%` }} />
-            )}
+            <TrailOnPage key={`${claim?.key}-${page}`} stops={trail} current={stop} page={page} width={width} height={Math.round(width * (size.height / size.width))} />
+            {stop?.box && <span ref={marker} key={focus?.nonce} className={`claim-marker${stop.relation ? ` t-${stop.relation}` : ''}`} aria-hidden="true" style={place(stop.box)} />}
           </PageCanvas>
         )}
       </div>
     </section>
+  )
+}
+
+const place = (b: Placed) => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.width * 100}%`, height: `${b.height * 100}%` })
+const stopName = (s: Stop) => (s.relation ? RELATION[s.relation] ?? s.relation : 'Claim')
+
+/** The stops of a claim's proof trail in order, with Play. Sources outside the report are named but have no page to open. */
+function Trail({ stops, current, playing, onPick, onPlay, onPause }: {
+  stops: Stop[]; current: Stop | null; playing: boolean; onPick: (s: Stop) => void; onPlay: () => void; onPause: () => void
+}) {
+  if (stops.length === 1) return <p className="form-hint trail-none">No evidence was found for this claim, so there is no proof trail.</p>
+  const lost = current && current.page !== null && !current.box
+  return (
+    <div className="trail" role="group" aria-label="Proof trail">
+      {stops.filter((s) => s.page !== null).length > 1 && (
+        <button type="button" className="btn small" onClick={playing ? onPause : onPlay}>{playing ? 'Pause' : 'Play the trail'}</button>
+      )}
+      <ol className="trail-stops">
+        {stops.map((s) => (
+          <li key={s.evidence ?? 'claim'}>
+            {s.page === null
+              ? <span className={`trail-stop outside t-${s.relation}`}>{s.evidence! + 1} {stopName(s)} · {SOURCE[s.source!] ?? s.source}</span>
+              : <button type="button" className={`trail-stop${s.relation ? ` t-${s.relation}` : ''}`} aria-current={s === current ? 'step' : undefined} onClick={() => onPick(s)}>{s.evidence === null ? '' : `${s.evidence + 1} `}{stopName(s)} · page {s.page}</button>}
+          </li>
+        ))}
+      </ol>
+      {lost && <p className="form-hint" role="status">These words could not be marked on the page. Read page {current.page} to find them.</p>}
+    </div>
+  )
+}
+
+/** The trail on the open page: a box round each stop, numbered as in the list, and a line drawn from the claim to its evidence. */
+function TrailOnPage({ stops, current, page, width, height }: { stops: Stop[]; current: Stop | null; page: number; width: number; height: number }) {
+  const claim = stops.find((s) => s.evidence === null)
+  if (!claim || stops.length === 1) return null
+  const here = stops.filter((s) => s.box?.page === page)
+  const claimHere = claim.box?.page === page
+  return (
+    <>
+      {claimHere && (
+        <svg className="trail-lines" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          {here.filter((s) => s.relation).map((s, i) => {
+            const d = curve(claim.box!, s.box!, width, height)
+            return d && <path key={s.evidence} d={d} pathLength={1} className={`t-${s.relation}`} style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
+          })}
+        </svg>
+      )}
+      {here.map((s) => (
+        <span key={s.evidence ?? 'claim'} className={`trail-box${s.relation ? ` t-${s.relation}` : ''}`} aria-hidden="true" style={place(s.box!)}>
+          {s.relation && <span className="trail-label">{s.evidence! + 1}{s === current ? ` ${stopName(s)}` : ''}</span>}
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** Where the trail goes on: from the claim's page, each other page with evidence; from an evidence page, back to the claim. */
+function TrailAway({ stops, page, onPick }: { stops: Stop[]; page: number; onPick: (s: Stop) => void }) {
+  if (stops.length < 2) return null
+  const [claim, ...evidence] = stops
+  const away = claim.page === page ? evidence.filter((s) => s.page !== null && s.page !== page) : [claim]
+  const pages = [...new Set(away.map((s) => s.page!))].sort((a, b) => a - b)
+  if (pages.length === 0) return null
+  return (
+    <div className="trail-away" role="group" aria-label="The trail on other pages">
+      {pages.map((p) => {
+        const there = away.filter((s) => s.page === p)
+        const same = there.every((s) => s.relation === there[0].relation)
+        return (
+          <button key={p} type="button" className={`trail-tag${same && there[0].relation ? ` t-${there[0].relation}` : ''}`} onClick={() => onPick(there[0])}>
+            {p < page ? '← ' : ''}{there[0].relation ? `Evidence ${there.map((s) => s.evidence! + 1).join(', ')}` : 'Claim'} on page {p}{p > page ? ' →' : ''}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

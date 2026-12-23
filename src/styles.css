@@ -749,3 +749,32 @@ section[aria-label='Controversies'] > .dt-wrap { margin-bottom: 24px; }
 .rs-tag { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--set); background: color-mix(in srgb, var(--set) 12%, transparent); }
 a.rs-tag:hover { text-decoration: underline; }
 .rs-title { border-left: 4px solid var(--set); padding-left: 10px; scroll-margin-top: 16px; }
+
+/* Proof trail: from a claim to its evidence. The page is always white, so these colours do not follow the theme there. */
+.t-Supports { --trail: #2f6b4f; }
+.t-Partial { --trail: #85601a; }
+.t-Contradicts { --trail: #a63a2e; }
+.trail { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.trail > .form-hint { flex-basis: 100%; }
+.trail-none { margin-top: 6px !important; }
+.trail-stops { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.trail-stop { --trail: var(--accent); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 12px; background: var(--surface); color: var(--text); }
+button.trail-stop { cursor: pointer; }
+button.trail-stop:hover { border-color: var(--line-strong); }
+.trail-stop::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--trail); }
+.trail-stop.t-Supports { --trail: var(--ok); }
+.trail-stop.t-Partial { --trail: var(--warn); }
+.trail-stop.t-Contradicts { --trail: var(--bad); }
+.trail-stop[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.trail-stop.outside { border-style: dashed; color: var(--text-muted); }
+.trail-lines { position: absolute; inset: 0; pointer-events: none; }
+.trail-lines path { fill: none; stroke: var(--trail); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trail-draw .9s ease-in-out forwards; }
+.trail-box { position: absolute; pointer-events: none; border: 2px solid var(--trail, #6d5bd0); border-radius: 4px; background: color-mix(in srgb, var(--trail, #6d5bd0) 10%, transparent); }
+.trail-label { position: absolute; right: -2px; bottom: 100%; padding: 1px 6px; border-radius: 4px 4px 0 0; font-size: 11px; font-weight: 600; white-space: nowrap; color: #fff; background: var(--trail); }
+.trail-away { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -8px 0 12px; }
+.trail-tag { border: 0; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 600; color: #fff; background: var(--trail, #6d5bd0); cursor: pointer; }
+.trail-tag:focus-visible, .trail-stop:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.claim-marker[class*='t-'], .claim-marker[class*='t-']::after { border-color: var(--trail); }
+@media (max-width: 600px) { .trail-stops { flex-basis: 100%; } }
+@keyframes trail-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .trail-lines path { animation: none; stroke-dashoffset: 0; } }
