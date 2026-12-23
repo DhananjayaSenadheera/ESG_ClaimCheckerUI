@@ -3,11 +3,10 @@ import { expect, it } from 'vitest'
 
 const conf = file.replace(/^\s*#.*$/gm, '')
 
-// A location with an add_header of its own gets none of the server's, so each must repeat the security headers. The first block is the server itself.
+// A location with an add_header of its own gets none of the server's, so each must repeat the security headers.
 it('sends the security headers with every page and file', () => {
-  const blocks = conf.split(/\blocation\b/).filter((b) => b.includes('add_header'))
-  expect(blocks.length).toBeGreaterThan(0)
-  for (const block of blocks) {
+  const [server, ...locations] = conf.split(/\blocation\b/)
+  for (const block of [server, ...locations.filter((b) => b.includes('add_header'))]) {
     for (const header of ['X-Content-Type-Options nosniff', 'Referrer-Policy same-origin', 'X-Frame-Options DENY']) {
       expect(block, `in ${block.split('{')[0]}`).toContain(`add_header ${header} always;`)
     }
