@@ -1,12 +1,14 @@
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-
-GlobalWorkerOptions.workerSrc = workerUrl
 
 export type Pdf = PDFDocumentProxy
 
-/** Opens a report PDF the API serves (same origin, with the session cookie). */
-export const loadPdf = (url: string): Promise<Pdf> => getDocument({ url, withCredentials: true }).promise
+/** Opens a report PDF the API serves (same origin, with the session cookie). The PDF reader itself is fetched only here. */
+export async function loadPdf(url: string): Promise<Pdf> {
+  const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist')
+  GlobalWorkerOptions.workerSrc = workerUrl
+  return getDocument({ url, withCredentials: true }).promise
+}
 
 /** Renders in progress, by canvas: a new render of the same canvas cancels the old one (pdf.js refuses two at once). */
 const running = new WeakMap<HTMLCanvasElement, { cancel: () => void }>()

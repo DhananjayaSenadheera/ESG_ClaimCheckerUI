@@ -13,6 +13,8 @@ export default defineConfig({
       '/health': api,
     },
   },
+  // Lists which file needs which, for scripts/check-size.mjs.
+  build: { manifest: true },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
