@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { SessionProvider } from './auth/SessionProvider'
+import { loadPdf } from './pdf'
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>
 const json = (status: number, body?: unknown) =>
@@ -74,6 +75,18 @@ describe('check workspace', () => {
     expect(await within(pane).findByText('Page 9 of 10')).toBeInTheDocument() // opens on number 1 of Fix this first
     expect(within(pane).getByRole('button', { name: 'Number 1, High risk claim.' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(pane).getByRole('group', { name: 'Selected claim' })).toHaveTextContent('High risk claim.') // number 1 is marked before anything is opened
+  })
+
+  it('offers to try again when the PDF reader or the report cannot be fetched', async () => {
+    vi.mocked(loadPdf).mockRejectedValueOnce(new Error('offline'))
+    open()
+    const pane = await screen.findByRole('complementary', { name: 'Report pane' })
+    const alert = await within(pane).findByRole('alert')
+    expect(alert).toHaveTextContent('The report could not be shown.')
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledOnce()
   })
 
   it('moves the report to the claim when its details are opened, and when its words are clicked', async () => {

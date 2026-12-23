@@ -48,7 +48,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
 
   useEffect(() => {
     let live = true
-    loadPdf(`/api/v1/reports/${encodeURIComponent(check.reportId)}/file`).then((d) => { if (live) setPdf(d) }, () => { if (live) setPdfError(true) })
+    loadPdf(`/api/v1/reports/${encodeURIComponent(check.reportId)}/file`).then((d) => { if (live) { setPdf(d); setPdfError(false) } }, () => { if (live) setPdfError(true) })
     return () => { live = false }
   }, [check.reportId])
 
@@ -188,7 +188,13 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
           else if (e.key === 'PageUp' || e.key === 'ArrowLeft') go(page - 1)
         }}>
         {load.state === 'loading' && <p className="form-hint viewer-note" role="status">Opening the report…</p>}
-        {(load.state === 'error' || pdfError) && <p className="form-error viewer-note" role="alert">The report could not be shown.</p>}
+        {(load.state === 'error' || pdfError) && (
+          <div className="viewer-note" role="alert">
+            <p className="form-error">The report could not be shown.</p>
+            {/* A full reload also picks up the newest version of the PDF reader. */}
+            <button type="button" className="btn" onClick={() => window.location.reload()}>Try again</button>
+          </div>
+        )}
         {load.state === 'ready' && size && <TrailAway stops={trail} page={page} onPick={goTo} />}
         {load.state === 'ready' && size && (
           <PageCanvas pdf={pdf} page={page} width={width} aspect={size.height / size.width}>

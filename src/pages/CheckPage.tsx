@@ -145,7 +145,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
         </div>
       )}
 
-      {done && check.replayHash && <SignOffPanel key={openFlags(check.claims)} checkId={check.id} state={check.state} flags={openFlags(check.claims)} onDecided={reload} />}
+      {done && check.replayHash && <SignOffPanel checkId={check.id} state={check.state} flags={openFlags(check.claims)} onDecided={reload} />}
       {done && check.claims.length > 0 && <Summary check={check} onChanged={reload} />}
       {done && check.claims.length === 0 && <div className="empty">The report has no environmental claims to check.</div>}
       </div>
