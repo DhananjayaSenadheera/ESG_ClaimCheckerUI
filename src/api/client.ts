@@ -31,7 +31,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
 
   try {
     const text = await res.text()
-    if (text) json = JSON.parse(text)
+    if (text || (res.ok && res.status !== 204)) json = JSON.parse(text) // only a 204 has nothing to say
   } catch {
     // The answer was cut off halfway. An error still says enough without its text, but half the data is no data.
     if (res.ok) return { ok: false, status: 0, error: (init.method ?? 'GET') === 'GET' ? FALLBACK[0] : CUT_OFF }

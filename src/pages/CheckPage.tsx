@@ -31,7 +31,7 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   const ready = load.state === 'ready' ? load.data : null
   const progress = useCheckProgress(id, ready && FINISHED.includes(ready.state)
     ? { id, state: ready.state, failureReason: ready.failureReason, replayHash: ready.replayHash, finished: true }
-    : null)
+    : null, reload)
   usePageTitle(ready?.subject ? `${ready.subject.company} check` : 'Check')
   const [focus, setFocus] = useState<Focus | null>(null)
   const openClaim = useCallback((key: string | null, page: number, evidence: number | null = null) => setFocus((f) => ({ key, page, evidence, nonce: (f?.nonce ?? 0) + 1 })), [])
@@ -74,12 +74,12 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   // When the check finishes, load the full result once.
   const finishedNow = progress?.finished && ready && !FINISHED.includes(ready.state)
   useEffect(() => { if (finishedNow) reload() }, [finishedNow, reload])
-  // The live stream outlives the session, so this load can be the first to notice that it has ended: sign in first.
+  // The session can end while the check runs: sign in first.
   const signedOut = load.state === 'error' && load.status === 401
   useEffect(() => { if (signedOut) void refresh() }, [signedOut, refresh])
 
   if (load.state === 'loading') return <div className="check-pad"><Loading label="Loading the check…" lines={6} /></div>
-  if (load.state === 'error') return <div className="check-pad"><h1 className="title">Claim Check</h1><p className="form-error" role="alert">{load.error}</p></div>
+  if (load.state === 'error') return <div className="check-pad"><h1 className="title">Claim Check</h1><p className="form-error" role="alert">{load.error}</p><button type="button" className="btn" onClick={onRetried}>Try again</button></div>
 
   const check = load.data
   const state = progress?.state ?? check.state

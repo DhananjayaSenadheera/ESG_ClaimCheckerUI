@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -206,12 +206,20 @@ describe('checks', () => {
     before = asked()
     await act(() => new Promise((r) => { setTimeout(r, 2500) }))
     expect(asked()).toBe(before)
+    expect(screen.getByRole('alert')).toHaveTextContent('You do not have access to this.')
+    status = 200
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(before + 2), 5000) // followed again
   }, 15_000)
 
   it('does not invite doing something twice when only the answer to it was cut off', async () => {
     fakeApi(['Analyst'], {})
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"id":', { status: 202 })))
     expect(await startCheck('r1')).toMatchObject({ ok: false, error: expect.stringContaining('Reload the page') })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 202 })))
+    expect(await startCheck('r1')).toMatchObject({ ok: false, error: expect.stringContaining('Reload the page') })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })))
+    expect(await startCheck('r1')).toMatchObject({ ok: true })
   })
 
   it('opens no stream for a check that finished meanwhile', async () => {

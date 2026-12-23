@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useSession } from '../auth/session'
 import { api } from './client'
 
 /** What the step 3 verifier found about a claim's explanation. */
@@ -82,12 +81,12 @@ export const retryCheck = (checkId: string) => api<CheckView>(`/api/v1/checks/${
 
 /**
  * Follows a check while it runs: the live event stream where the browser has one, otherwise a short poll.
- * Returns the latest progress; `null` until the first answer. When the session has ended, the person signs in first.
+ * Returns the latest progress; `null` until the first answer. When the check cannot be seen any more (signed out, no
+ * access, gone) it calls `onLost` and stops.
  */
-export function useCheckProgress(checkId: string, initial: CheckProgress | null, pollMs = 2000): CheckProgress | null {
+export function useCheckProgress(checkId: string, initial: CheckProgress | null, onLost: () => void, pollMs = 2000): CheckProgress | null {
   const [progress, setProgress] = useState<CheckProgress | null>(initial)
   const done = progress?.finished ?? false
-  const { refresh } = useSession()
 
   useEffect(() => {
     if (done) return
@@ -97,10 +96,10 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
       const res = await api<CheckView>(`/api/v1/checks/${encodeURIComponent(checkId)}`)
       if (!live) return 'stop'
       if (!res.ok) {
-        if (res.status === 401) void refresh()
-        return [401, 403, 404].includes(res.status) ? 'stop' : 'later'
+        if (![401, 403, 404].includes(res.status)) return 'later'
+        onLost()
+        return 'stop'
       }
-      if (!res.data) return 'later' // cut off before it began
       const c = res.data
       const finished = FINISHED.includes(c.state)
       setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished })
@@ -129,7 +128,7 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
     if (streams) open()
     else void resume()
     return () => { live = false; clearTimeout(again); source?.close() }
-  }, [checkId, done, pollMs, refresh])
+  }, [checkId, done, pollMs, onLost])
 
   return progress
 }
