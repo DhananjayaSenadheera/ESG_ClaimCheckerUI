@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { startCheck } from './api/checks'
 import App from './App'
 import { SessionProvider } from './auth/SessionProvider'
 
@@ -163,6 +164,9 @@ describe('checks', () => {
     stream.answers(() => new Response('{"id":"k1","sta', { status: 200 })) // cut off, but ended like a whole one
     await stream.wait(5_500)
     expect(stream.since()).toBe(0)
+    stream.answers(() => new Response('', { status: 200 })) // cut off before it began
+    await stream.wait(5_500)
+    expect(stream.since()).toBe(0)
     stream.answers(() => json(200, check('Scoring')))
     await stream.wait(5_500)
     expect(stream.since()).toBe(1)
@@ -173,6 +177,41 @@ describe('checks', () => {
     vi.useRealTimers()
     expect(await screen.findByRole('button', { name: /sign in|continue/i })).toBeInTheDocument()
     expect(stream.since()).toBe(0)
+  })
+
+  it('asks to sign in when the result cannot be loaded because the session has ended', async () => {
+    const sources: EventTarget[] = []
+    vi.stubGlobal('EventSource', class extends EventTarget { constructor() { super(); sources.push(this) } close() {} })
+    let status = 200
+    const f = fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => json(status, status === 200 ? check('Queued') : {}) })
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url === '/api/v1/me' && status !== 200 ? Promise.resolve(json(status, {})) : f(url, init)))
+    renderAt('/checks/k1')
+    await screen.findByRole('heading', { name: 'Claim Check' })
+    status = 401 // signed out in another tab, while the stream goes on
+    act(() => { sources.at(-1)!.dispatchEvent(new MessageEvent('progress', { data: JSON.stringify({ id: 'k1', state: 'ReadyForSignOff', failureReason: null, replayHash: 'h', finished: true }) })) })
+    expect(await screen.findByRole('button', { name: /sign in|continue/i })).toBeInTheDocument()
+  })
+
+  it('without a live stream it asks again and again, but not after a final answer', async () => {
+    vi.stubGlobal('EventSource', undefined)
+    let status = 200
+    const f = fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => json(status, status === 200 ? check('Queued') : {}) })
+    renderAt('/checks/k1')
+    await screen.findByRole('heading', { name: 'Claim Check' })
+    const asked = () => f.mock.calls.filter(([url]) => url === '/api/v1/checks/k1').length
+    let before = asked()
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(before), 3000)
+    status = 403
+    await act(() => new Promise((r) => { setTimeout(r, 2500) }))
+    before = asked()
+    await act(() => new Promise((r) => { setTimeout(r, 2500) }))
+    expect(asked()).toBe(before)
+  }, 15_000)
+
+  it('does not invite doing something twice when only the answer to it was cut off', async () => {
+    fakeApi(['Analyst'], {})
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"id":', { status: 202 })))
+    expect(await startCheck('r1')).toMatchObject({ ok: false, error: expect.stringContaining('Reload the page') })
   })
 
   it('opens no stream for a check that finished meanwhile', async () => {

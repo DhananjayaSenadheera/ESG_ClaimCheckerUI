@@ -100,37 +100,35 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
         if (res.status === 401) void refresh()
         return [401, 403, 404].includes(res.status) ? 'stop' : 'later'
       }
+      if (!res.data) return 'later' // cut off before it began
       const c = res.data
       const finished = FINISHED.includes(c.state)
       setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished })
       return finished ? 'stop' : 'follow'
     }
-    if (typeof EventSource !== 'undefined') {
-      let source: EventSource
-      let again: ReturnType<typeof setTimeout> | undefined
-      const open = () => {
-        source = new EventSource(`/api/v1/checks/${encodeURIComponent(checkId)}/events`)
-        source.addEventListener('progress', (e) => {
-          const p = JSON.parse((e as MessageEvent<string>).data) as CheckProgress
-          if (live) setProgress(p)
-          if (p.finished) source.close()
-        })
-        // A lost connection is retried by the browser itself, but not an error answer, such as while the server restarts.
-        source.addEventListener('error', () => { if (live && source.readyState === EventSource.CLOSED) again = setTimeout(resume, 5000) })
-      }
-      // The stream does not say what the error was, so ask for the check first: signed out, no access and not found are final.
-      const resume = async () => {
-        const next = await ask()
-        if (!live) return
-        if (next === 'follow') open()
-        else if (next === 'later') again = setTimeout(resume, 5000)
-      }
-      open()
-      return () => { live = false; clearTimeout(again); source.close() }
+    const streams = typeof EventSource !== 'undefined'
+    let source: EventSource | undefined
+    let again: ReturnType<typeof setTimeout> | undefined
+    const open = () => {
+      const s = source = new EventSource(`/api/v1/checks/${encodeURIComponent(checkId)}/events`)
+      s.addEventListener('progress', (e) => {
+        const p = JSON.parse((e as MessageEvent<string>).data) as CheckProgress
+        if (live) setProgress(p)
+        if (p.finished) s.close()
+      })
+      // A lost connection is retried by the browser itself, but not an error answer, such as while the server restarts.
+      s.addEventListener('error', () => { if (live && s.readyState === EventSource.CLOSED) again = setTimeout(resume, 5000) })
     }
-    void ask()
-    const timer = setInterval(() => void ask(), pollMs)
-    return () => { live = false; clearInterval(timer) }
+    // The stream does not say what the error was, so ask for the check first: signed out, no access and not found are final.
+    const resume = async () => {
+      const next = await ask()
+      if (!live || next === 'stop') return
+      if (next === 'follow' && streams) open()
+      else again = setTimeout(resume, streams ? 5000 : pollMs)
+    }
+    if (streams) open()
+    else void resume()
+    return () => { live = false; clearTimeout(again); source?.close() }
   }, [checkId, done, pollMs, refresh])
 
   return progress

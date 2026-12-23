@@ -25,7 +25,7 @@ export function CheckPage() {
 }
 
 function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
-  const { session } = useSession()
+  const { session, refresh } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [load, reload] = useLoad<CheckView>(`/api/v1/checks/${encodeURIComponent(id)}`)
   const ready = load.state === 'ready' ? load.data : null
@@ -74,6 +74,9 @@ function CheckBody({ id, onRetried }: { id: string; onRetried: () => void }) {
   // When the check finishes, load the full result once.
   const finishedNow = progress?.finished && ready && !FINISHED.includes(ready.state)
   useEffect(() => { if (finishedNow) reload() }, [finishedNow, reload])
+  // The live stream outlives the session, so this load can be the first to notice that it has ended: sign in first.
+  const signedOut = load.state === 'error' && load.status === 401
+  useEffect(() => { if (signedOut) void refresh() }, [signedOut, refresh])
 
   if (load.state === 'loading') return <div className="check-pad"><Loading label="Loading the check…" lines={6} /></div>
   if (load.state === 'error') return <div className="check-pad"><h1 className="title">Claim Check</h1><p className="form-error" role="alert">{load.error}</p></div>
