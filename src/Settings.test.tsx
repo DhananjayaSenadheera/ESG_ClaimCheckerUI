@@ -40,6 +40,25 @@ describe('settings', () => {
     expect(row).toHaveTextContent('4')
     expect(within(table).getByText('Limits:UploadMaxPages')).toBeInTheDocument()
     expect(screen.getByText(/Anthropic Console/)).toBeInTheDocument()
+    expect(screen.getByText(/changed in the server configuration/)).toBeInTheDocument()
+  })
+
+  it('leaves the settings out for a customer, who asks the provider', async () => {
+    fakeApi(['Admin'], {
+      'GET /api/v1/limits': () => json(200, {
+        limits: [
+          { name: 'People in your workspace', limit: '10', inUse: '4', setting: null },
+          { name: 'Report pages', limit: '400', inUse: null, setting: null },
+        ],
+        spendCap: 'Whoever provides this app to you also sets a monthly cap.',
+      }),
+    })
+    renderAt('/settings')
+    const table = await screen.findByRole('table', { name: 'Limits in force' })
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
+    expect(within(table).queryByRole('columnheader', { name: 'Setting' })).not.toBeInTheDocument()
+    expect(screen.getByText(/ask whoever provides this app to you/)).toBeInTheDocument()
+    expect(screen.queryByText(/server configuration/)).not.toBeInTheDocument()
   })
 
   it('tells others that only admins can see the settings', async () => {
