@@ -81,50 +81,54 @@ export const retryCheck = (checkId: string) => api<CheckView>(`/api/v1/checks/${
 
 /**
  * Follows a check while it runs: the live event stream where the browser has one, otherwise a short poll.
- * Returns the latest progress; `null` until the first answer.
+ * Returns the latest progress; `null` until the first answer. When the check cannot be seen any more (signed out, no
+ * access, gone) it calls `onLost` and stops.
  */
-export function useCheckProgress(checkId: string, initial: CheckProgress | null, pollMs = 2000): CheckProgress | null {
+export function useCheckProgress(checkId: string, initial: CheckProgress | null, onLost: () => void, pollMs = 2000): CheckProgress | null {
   const [progress, setProgress] = useState<CheckProgress | null>(initial)
   const done = progress?.finished ?? false
 
   useEffect(() => {
     if (done) return
     let live = true
-    const ask = async () => {
+    /** Shows how far the check is, and says whether to go on, not to, or to ask again later. */
+    const ask = async (): Promise<'follow' | 'stop' | 'later'> => {
       const res = await api<CheckView>(`/api/v1/checks/${encodeURIComponent(checkId)}`)
-      if (live && res.ok) {
-        const c = res.data
-        setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished: FINISHED.includes(c.state) })
+      if (!live) return 'stop'
+      if (!res.ok) {
+        if (![401, 403, 404].includes(res.status)) return 'later'
+        onLost()
+        return 'stop'
       }
-      return res.status
+      const c = res.data
+      const finished = FINISHED.includes(c.state)
+      setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished })
+      return finished ? 'stop' : 'follow'
     }
-    if (typeof EventSource !== 'undefined') {
-      let source: EventSource
-      let again: ReturnType<typeof setTimeout> | undefined
-      const open = () => {
-        source = new EventSource(`/api/v1/checks/${encodeURIComponent(checkId)}/events`)
-        source.addEventListener('progress', (e) => {
-          const p = JSON.parse((e as MessageEvent<string>).data) as CheckProgress
-          if (live) setProgress(p)
-          if (p.finished) source.close()
-        })
-        // A lost connection is retried by the browser itself, but not an error answer, such as while the server restarts.
-        source.addEventListener('error', () => { if (live && source.readyState === EventSource.CLOSED) again = setTimeout(resume, 5000) })
-      }
-      // The stream does not say what the error was, so ask for the check first: signed out, no access and not found are final.
-      const resume = async () => {
-        const status = await ask()
-        if (!live || [401, 403, 404].includes(status)) return
-        if (status === 200) open()
-        else again = setTimeout(resume, 5000)
-      }
-      open()
-      return () => { live = false; clearTimeout(again); source.close() }
+    const streams = typeof EventSource !== 'undefined'
+    let source: EventSource | undefined
+    let again: ReturnType<typeof setTimeout> | undefined
+    const open = () => {
+      const s = source = new EventSource(`/api/v1/checks/${encodeURIComponent(checkId)}/events`)
+      s.addEventListener('progress', (e) => {
+        const p = JSON.parse((e as MessageEvent<string>).data) as CheckProgress
+        if (live) setProgress(p)
+        if (p.finished) s.close()
+      })
+      // A lost connection is retried by the browser itself, but not an error answer, such as while the server restarts.
+      s.addEventListener('error', () => { if (live && s.readyState === EventSource.CLOSED) again = setTimeout(resume, 5000) })
     }
-    void ask()
-    const timer = setInterval(() => void ask(), pollMs)
-    return () => { live = false; clearInterval(timer) }
-  }, [checkId, done, pollMs])
+    // The stream does not say what the error was, so ask for the check first: signed out, no access and not found are final.
+    const resume = async () => {
+      const next = await ask()
+      if (!live || next === 'stop') return
+      if (next === 'follow' && streams) open()
+      else again = setTimeout(resume, streams ? 5000 : pollMs)
+    }
+    if (streams) open()
+    else void resume()
+    return () => { live = false; clearTimeout(again); source?.close() }
+  }, [checkId, done, pollMs, onLost])
 
   return progress
 }

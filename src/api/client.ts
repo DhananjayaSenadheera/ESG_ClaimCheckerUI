@@ -11,8 +11,12 @@ const FALLBACK: Record<number, string> = {
   429: 'Too many attempts. Wait a minute and try again.',
 }
 
+/** It was done, so doing it again could do it twice. */
+const CUT_OFF = 'The server did this, but its answer was cut off. Reload the page before you try again.'
+
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; form?: FormData } = {}): Promise<ApiResult<T>> {
   let res: Response
+  let json: unknown = undefined
   try {
     res = await fetch(path, {
       method: init.method ?? 'GET',
@@ -25,9 +29,13 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
     return { ok: false, status: 0, error: FALLBACK[0] }
   }
 
-  const text = await res.text()
-  let json: unknown = undefined
-  try { json = text ? JSON.parse(text) : undefined } catch { /* not JSON */ }
+  try {
+    const text = await res.text()
+    if (text || (res.ok && res.status !== 204)) json = JSON.parse(text) // only a 204 has nothing to say
+  } catch {
+    // The answer was cut off halfway. An error still says enough without its text, but half the data is no data.
+    if (res.ok) return { ok: false, status: 0, error: (init.method ?? 'GET') === 'GET' ? FALLBACK[0] : CUT_OFF }
+  }
 
   if (res.ok) return { ok: true, status: res.status, data: json as T }
   const { error: message, problems } = (json ?? {}) as { error?: unknown; problems?: unknown }
