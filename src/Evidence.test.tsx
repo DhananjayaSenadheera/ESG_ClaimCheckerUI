@@ -21,7 +21,7 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/offsets') && !routes[key]) return json(200, { hasData: false, asOf: null, linked: [], suggestions: [], years: [] })
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/rulings') && !routes[key]) return json(200, { linked: [] })
     if (key.includes('/boundary/match?') && !routes[key]) return json(200, { status: 'NotListed', item: null, reportId: null, reportTitle: null })
-    if (key.includes('/registries/ownership?') && !routes[key]) return json(200, { match: 'NotFound', lei: null, legalName: null, entityStatus: null, parentLei: null, parentName: null, parentCountry: null, checkedAt: null, sameName: false })
+    if (key.includes('/registries/ownership?') && !routes[key]) return json(200, { match: 'NotFound', lei: null, legalName: null, entityStatus: null, parentLei: null, parentName: null, parentCountry: null, sameName: false })
     if (key.startsWith('GET /api/v1/companies/') && key.endsWith('/registries') && !routes[key]) return json(200, { hasData: false, linked: [], suggestions: [], years: [], notListedSchemes: [] })
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
@@ -146,7 +146,7 @@ describe('evidence', () => {
         : { hasData: true, linked: [], suggestions: [shell], years: [], notListedSchemes: [] }),
       'GET /api/v1/companies/c1/registries/ownership?holder=Shell%20UK%20Limited&country=GB': () => json(200, {
         match: 'Belongs', lei: '549300X', legalName: 'SHELL U.K. LIMITED', entityStatus: 'ACTIVE', parentLei: '21380068', parentName: 'SHELL PLC', parentCountry: 'GB',
-        checkedAt: '2026-12-22T00:00:00Z', sameName: true }),
+        sameName: true }),
       'PUT /api/v1/companies/c1/registries': (init) => {
         expect(JSON.parse(String(init?.body))).toEqual({ scheme: 'EU', holderKey: 'shell uk', linked: true })
         linked = true

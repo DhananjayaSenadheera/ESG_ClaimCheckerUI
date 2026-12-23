@@ -4,7 +4,7 @@ import { BoundaryWarning } from './BoundaryWarning'
 type OwnershipView = {
   match: 'Belongs' | 'Other' | 'NotFound' | 'Unavailable'
   lei: string | null; legalName: string | null; entityStatus: string | null
-  parentLei: string | null; parentName: string | null; parentCountry: string | null; checkedAt: string | null; sameName: boolean
+  parentLei: string | null; parentName: string | null; parentCountry: string | null; sameName: boolean
 }
 
 const gleifRecord = (lei: string) => `https://search.gleif.org/#/record/${encodeURIComponent(lei)}`
