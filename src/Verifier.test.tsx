@@ -60,12 +60,14 @@ describe('step 3 verifier', () => {
     await userEvent.click(within(table).getByRole('button', { name: 'Show details for: Deliveries are carbon neutral.' }))
     const box = screen.getByRole('group', { name: 'Flagged summary' })
     expect(box).toHaveTextContent(FLAG)
+    await userEvent.type(within(panel).getByLabelText(/Note for the record/), 'Read it all.')
     await userEvent.click(within(box).getByRole('button', { name: 'Remove this summary' }))
 
-    // The check reloads and the sign-off box is rebuilt without the flag.
+    // The check reloads and the sign-off box loses the flag, but not the note.
     expect(await screen.findByText(/A reviewer removed the summary/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled())
     expect(within(screen.getByRole('region', { name: 'Sign-off' })).queryByRole('status')).toBeNull()
+    expect(screen.getByLabelText(/Note for the record/)).toHaveValue('Read it all.')
   })
 
   it('an analyst sees the flag but cannot remove the summary', async () => {

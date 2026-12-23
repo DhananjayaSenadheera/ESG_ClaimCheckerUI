@@ -90,6 +90,14 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
   useEffect(() => {
     if (done) return
     let live = true
+    const ask = async () => {
+      const res = await api<CheckView>(`/api/v1/checks/${encodeURIComponent(checkId)}`)
+      if (live && res.ok) {
+        const c = res.data
+        setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished: FINISHED.includes(c.state) })
+      }
+      return res.status
+    }
     if (typeof EventSource !== 'undefined') {
       let source: EventSource
       let again: ReturnType<typeof setTimeout> | undefined
@@ -101,19 +109,20 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
           if (p.finished) source.close()
         })
         // A lost connection is retried by the browser itself, but not an error answer, such as while the server restarts.
-        source.addEventListener('error', () => { if (live && source.readyState === EventSource.CLOSED) again = setTimeout(open, 5000) })
+        source.addEventListener('error', () => { if (live && source.readyState === EventSource.CLOSED) again = setTimeout(resume, 5000) })
+      }
+      // The stream does not say what the error was, so ask for the check first: signed out, no access and not found are final.
+      const resume = async () => {
+        const status = await ask()
+        if (!live || [401, 403, 404].includes(status)) return
+        if (status === 200) open()
+        else again = setTimeout(resume, 5000)
       }
       open()
       return () => { live = false; clearTimeout(again); source.close() }
     }
-    const tick = async () => {
-      const res = await api<CheckView>(`/api/v1/checks/${encodeURIComponent(checkId)}`)
-      if (!live || !res.ok) return
-      const c = res.data
-      setProgress({ id: c.id, state: c.state, failureReason: c.failureReason, replayHash: c.replayHash, finished: FINISHED.includes(c.state) })
-    }
-    void tick()
-    const timer = setInterval(() => void tick(), pollMs)
+    void ask()
+    const timer = setInterval(() => void ask(), pollMs)
     return () => { live = false; clearInterval(timer) }
   }, [checkId, done, pollMs])
 
