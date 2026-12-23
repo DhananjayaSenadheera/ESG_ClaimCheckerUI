@@ -83,7 +83,10 @@ describe('check workspace', () => {
     const pane = await screen.findByRole('complementary', { name: 'Report pane' })
     const alert = await within(pane).findByRole('alert')
     expect(alert).toHaveTextContent('The report could not be shown.')
-    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledOnce()
   })
 
   it('moves the report to the claim when its details are opened, and when its words are clicked', async () => {

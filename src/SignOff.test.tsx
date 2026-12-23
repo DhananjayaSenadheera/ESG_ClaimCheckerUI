@@ -74,6 +74,21 @@ describe('sign-off', () => {
     expect(within(panel).getByRole('alert')).toHaveTextContent('Say why the check is sent back.')
   })
 
+  it('warns before the page closes while a note is not sent yet', async () => {
+    fakeApi(['Reviewer'], {
+      'GET /api/v1/checks/k1': () => json(200, check('ReadyForSignOff')),
+      'GET /api/v1/checks/k1/sign-off': () => json(200, { history: [], canDecide: true, whyNot: null }),
+    })
+    renderAt('/checks/k1')
+    const note = await screen.findByLabelText(/Note for the record/)
+    const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(warns()).toBe(false)
+    await userEvent.type(note, 'Add the base year.')
+    expect(warns()).toBe(true)
+    await userEvent.clear(note)
+    expect(warns()).toBe(false)
+  })
+
   it('the person who started a check is told someone else must sign it off, and analysts cannot decide', async () => {
     fakeApi(['Admin'], {
       'GET /api/v1/checks/k1': () => json(200, check('ReadyForSignOff')),

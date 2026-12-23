@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { canSignOff, decideSignOff, type SignOffState } from '../api/checks'
 import { useLoad } from '../api/companies'
 import { useSession } from '../auth/session'
@@ -14,6 +14,15 @@ export function SignOffPanel({ checkId, state, flags, onDecided }: { checkId: st
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // The browser asks first when the page is closed or reloaded with a note that was not sent.
+  const unsent = note.trim() !== ''
+  useEffect(() => {
+    if (!unsent) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [unsent])
 
   async function decide(decision: 'SignedOff' | 'SentBack') {
     if (decision === 'SentBack' && !note.trim()) { setError('Say why the check is sent back.'); return }

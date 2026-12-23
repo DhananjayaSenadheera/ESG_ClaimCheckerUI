@@ -22,3 +22,5 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run size
+      - name: Check the web server's settings with the version the image uses
+        run: docker run --rm -v "$PWD/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro" "$(awk '/^FROM nginx/ { print $2 }' Dockerfile)" nginx -t

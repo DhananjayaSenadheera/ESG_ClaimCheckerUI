@@ -91,14 +91,20 @@ export function useCheckProgress(checkId: string, initial: CheckProgress | null,
     if (done) return
     let live = true
     if (typeof EventSource !== 'undefined') {
-      const source = new EventSource(`/api/v1/checks/${encodeURIComponent(checkId)}/events`)
-      source.addEventListener('progress', (e) => {
-        const p = JSON.parse((e as MessageEvent<string>).data) as CheckProgress
-        if (live) setProgress(p)
-        if (p.finished) source.close()
-      })
-      // The stream ends when the check stops; any other error is retried by the browser itself.
-      return () => { live = false; source.close() }
+      let source: EventSource
+      let again: ReturnType<typeof setTimeout> | undefined
+      const open = () => {
+        source = new EventSource(`/api/v1/checks/${encodeURIComponent(checkId)}/events`)
+        source.addEventListener('progress', (e) => {
+          const p = JSON.parse((e as MessageEvent<string>).data) as CheckProgress
+          if (live) setProgress(p)
+          if (p.finished) source.close()
+        })
+        // A lost connection is retried by the browser itself, but not an error answer, such as while the server restarts.
+        source.addEventListener('error', () => { if (live && source.readyState === EventSource.CLOSED) again = setTimeout(open, 5000) })
+      }
+      open()
+      return () => { live = false; clearTimeout(again); source.close() }
     }
     const tick = async () => {
       const res = await api<CheckView>(`/api/v1/checks/${encodeURIComponent(checkId)}`)

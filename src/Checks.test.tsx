@@ -97,6 +97,30 @@ describe('checks', () => {
     expect(source.closed).toBe(true)
   })
 
+  it('opens the live stream again when the browser has given up on it', async () => {
+    const sources: FakeSource[] = []
+    class FakeSource extends EventTarget {
+      static readonly CLOSED = 2
+      readyState = 0
+      constructor() { super(); sources.push(this) }
+      close() { this.readyState = 2 }
+      fail(state: number) { this.readyState = state; this.dispatchEvent(new Event('error')) }
+    }
+    vi.stubGlobal('EventSource', FakeSource)
+    fakeApi(['Viewer'], { 'GET /api/v1/checks/k1': () => json(200, check('Queued')) })
+    renderAt('/checks/k1')
+    await screen.findByRole('heading', { name: 'Claim Check' })
+    vi.useFakeTimers()
+    const before = sources.length
+    act(() => sources.at(-1)!.fail(0)) // the browser is already trying again itself
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(sources).toHaveLength(before)
+    act(() => sources.at(-1)!.fail(2)) // the server answered with an error, so the browser stopped
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(sources).toHaveLength(before + 1)
+    vi.useRealTimers()
+  })
+
   it('shows why a check failed and lets an analyst retry it', async () => {
     let retried = false
     fakeApi(['Analyst'], {

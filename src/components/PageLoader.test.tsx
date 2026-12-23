@@ -5,7 +5,7 @@ import { Link, MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PageLoader } from './PageLoader'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 it('shows a placeholder, then the page', async () => {
   let arrive!: (m: { default: () => React.JSX.Element }) => void
@@ -21,7 +21,10 @@ it('offers to try again when the page cannot be fetched, and the next page still
   const Broken = lazy(() => Promise.reject(new Error('offline')))
   const { rerender } = render(<PageLoader key="a"><Broken /></PageLoader>, { wrapper: MemoryRouter })
   expect(await screen.findByRole('alert')).toHaveTextContent('This page did not open')
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  const reload = vi.fn()
+  vi.stubGlobal('location', { reload })
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(reload).toHaveBeenCalledOnce()
   rerender(<PageLoader key="b"><p>Next</p></PageLoader>)
   expect(screen.getByText('Next')).toBeInTheDocument()
 })
