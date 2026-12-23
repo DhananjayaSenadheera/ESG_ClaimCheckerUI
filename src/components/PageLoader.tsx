@@ -4,7 +4,7 @@ import { Loading } from './Loading'
 
 /** Shows a placeholder while a page's code loads, and a way back when the page fails. Opening another address starts afresh. */
 export function PageLoader({ children }: { children: ReactNode }) {
-  return <Guard at={useLocation().pathname}>{children}</Guard>
+  return <Guard at={useLocation().key}>{children}</Guard>
 }
 
 class Guard extends Component<{ at: string; children: ReactNode }, { at: string; failed: boolean }> {
