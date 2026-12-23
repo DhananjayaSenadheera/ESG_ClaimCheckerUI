@@ -21,3 +21,10 @@ it("compresses the app's own files, but not API answers", () => {
   expect(proxied).toHaveLength(3)
   for (const block of proxied) expect(block).toContain('gzip off;')
 })
+
+// The API's container can come back at another address. A name in proxy_pass is looked up only once, when nginx starts.
+it("keeps looking up the API's address", () => {
+  expect(conf).toMatch(/^resolver 127\.0\.0\.11 valid=\d+s/m)
+  expect(conf).toMatch(/^upstream api \{[^}]*\bzone api [^}]*server api:8080 resolve;/m)
+  expect(conf.match(/proxy_pass [^;]+/g)).toEqual(['proxy_pass http://api', 'proxy_pass http://api', 'proxy_pass http://api/health'])
+})
