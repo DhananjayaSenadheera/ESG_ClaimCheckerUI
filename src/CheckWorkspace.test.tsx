@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -220,6 +220,24 @@ describe('proof trail', () => {
     expect(current()).toHaveTextContent('2 Contradicts')
     await userEvent.click(trail().getByRole('button', { name: '4 Partly · page 6' }))
     expect(trail().getByRole('status')).toHaveTextContent('could not be marked on the page')
+  })
+
+  it('lets dots flow from the claim to its evidence, and stops them on every page', async () => {
+    open(proven, placed)
+    await ready()
+    const count = (s: string) => document.querySelectorAll(`.trail-lines ${s}`).length
+    await waitFor(() => expect(count('.flow-dots')).toBe(1))
+    expect([count('.flow-tip'), count('mask')]).toEqual([1, 1])
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Stop the lines' }))
+    expect(document.querySelector('.trail-lines')).toHaveClass('still')
+    expect(count('mask')).toBe(0)
+    await userEvent.click(trail().getByRole('button', { name: '2 Contradicts · page 5' }))
+    expect(within(pane()).queryByRole('button', { name: /the lines/ })).toBeNull() // no line on this page
+    await userEvent.click(trail().getByRole('button', { name: 'Claim · page 9' }))
+    expect(document.querySelector('.trail-lines')).toHaveClass('still')
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Move the lines' }))
+    expect(document.querySelector('.trail-lines')).not.toHaveClass('still')
+    expect(count('mask')).toBe(0) // not drawn again
   })
 
   it('opens a piece of evidence from the results', async () => {

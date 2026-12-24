@@ -314,13 +314,13 @@ describe('label check', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     fakeApi({ [GET]: () => json(200, check()) })
     renderAt('/label-check/k1')
-    await waitFor(() => expect(document.querySelectorAll('.label-flow')).toHaveLength(2))
-    expect(document.querySelectorAll('.label-tip')).toHaveLength(2)
+    await waitFor(() => expect(document.querySelectorAll('.flow-dots')).toHaveLength(2))
+    expect(document.querySelectorAll('.flow-tip')).toHaveLength(2)
     // Drawn once; after that the mask is gone and the dots only flow.
     // React listens for the prefixed name where, as in jsdom, the plain one is not known.
-    document.querySelectorAll('.label-draw').forEach((x) => { fireEvent.animationEnd(x); fireEvent(x, new Event('webkitAnimationEnd', { bubbles: true })) })
+    document.querySelectorAll('.flow-draw').forEach((x) => { fireEvent.animationEnd(x); fireEvent(x, new Event('webkitAnimationEnd', { bubbles: true })) })
     expect(document.querySelectorAll('.label-lines mask')).toHaveLength(0)
-    expect(document.querySelectorAll('.label-flow')).toHaveLength(2)
+    expect(document.querySelectorAll('.flow-dots')).toHaveLength(2)
     await userEvent.click(screen.getByRole('button', { name: 'Stop the lines' }))
     expect(document.querySelector('.label-lines')).toHaveClass('still')
     expect(screen.getByRole('button', { name: 'Move the lines' })).toHaveFocus()
@@ -338,7 +338,7 @@ describe('label check', () => {
     page.unmount()
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener() {}, removeEventListener() {} }))
     renderAt('/label-check/k1')
-    await waitFor(() => expect(document.querySelectorAll('.label-flow')).toHaveLength(2))
+    await waitFor(() => expect(document.querySelectorAll('.flow-dots')).toHaveLength(2))
     expect(document.querySelectorAll('.label-lines mask')).toHaveLength(0)
   })
 

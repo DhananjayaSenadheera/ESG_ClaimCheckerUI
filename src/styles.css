@@ -750,6 +750,16 @@ section[aria-label='Controversies'] > .dt-wrap { margin-bottom: 24px; }
 a.rs-tag:hover { text-decoration: underline; }
 .rs-title { border-left: 4px solid var(--set); padding-left: 10px; scroll-margin-top: 16px; }
 
+/* Lines that join two things: dots that flow to an arrow head (FlowLine). */
+.flow-under { fill: none; stroke: none; }
+.flow-dots { fill: none; stroke: var(--flow); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 8; animation: flow-on .8s linear infinite; }
+.flow-tip { fill: var(--flow); }
+.flow-draw { fill: none; stroke: #fff; stroke-width: 16; stroke-dasharray: 1; stroke-dashoffset: 1; animation: flow-draw 1s ease-in-out forwards; } /* a mask: white is what shows */
+.still .flow-dots { animation-play-state: paused; }
+@keyframes flow-on { to { stroke-dashoffset: -9; } } /* one dot and its gap, towards the arrow head */
+@keyframes flow-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .flow-dots { animation: none; } .flow-draw { animation: none; stroke-dashoffset: 0; } .flow-still { display: none; } }
+
 /* Proof trail: from a claim to its evidence. The page is always white, so these colours do not follow the theme there. */
 .t-Supports { --trail: #2f6b4f; }
 .t-Partial { --trail: #85601a; }
@@ -767,17 +777,18 @@ button.trail-stop:hover { border-color: var(--line-strong); }
 .trail-stop.t-Contradicts { --trail: var(--bad); }
 .trail-stop[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
 .trail-stop.outside { border-style: dashed; color: var(--text-muted); }
+.trail-lines > g { --flow: var(--trail); }
+.trail-lines .flow-under { stroke: rgb(255 255 255 / .7); stroke-width: 7; stroke-linecap: round; } /* so the dots stand out on printed text */
+.trail-lines .flow-tip { stroke: #fff; stroke-width: 1.5; paint-order: stroke; }
 .trail-lines { position: absolute; inset: 0; pointer-events: none; }
-.trail-lines path { fill: none; stroke: var(--trail); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trail-draw .9s ease-in-out forwards; }
 .trail-box { position: absolute; pointer-events: none; border: 2px solid var(--trail, #6d5bd0); border-radius: 4px; background: color-mix(in srgb, var(--trail, #6d5bd0) 10%, transparent); }
 .trail-label { position: absolute; right: -2px; bottom: 100%; padding: 1px 6px; border-radius: 4px 4px 0 0; font-size: 11px; font-weight: 600; white-space: nowrap; color: #fff; background: var(--trail); }
+.trail-label.under { bottom: auto; top: 100%; border-radius: 0 0 4px 4px; }
 .trail-away { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -8px 0 12px; }
 .trail-tag { border: 0; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 600; color: #fff; background: var(--trail, #6d5bd0); cursor: pointer; }
 .trail-tag:focus-visible, .trail-stop:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .claim-marker[class*='t-'], .claim-marker[class*='t-']::after { border-color: var(--trail); }
 @media (max-width: 600px) { .trail-stops { flex-basis: 100%; } }
-@keyframes trail-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .trail-lines path { animation: none; stroke-dashoffset: 0; } }
 
 /* Label check */
 .label-form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
@@ -830,13 +841,9 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .label-unsure { padding: 16px 18px; margin-bottom: 16px; }
 .label-unsure ul { margin: 8px 0 0; padding-left: 18px; }
 .label-delete { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.label-lines > g { --flow: var(--tone); }
 .label-lines { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.label-flow { fill: none; stroke: var(--tone); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 8; animation: label-flow .8s linear infinite; }
-.label-tip { fill: var(--tone); }
-.label-draw { fill: none; stroke: #fff; stroke-width: 16; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trail-draw 1s ease-in-out forwards; } /* a mask: white is what shows */
-.label-lines.still .label-flow { animation-play-state: paused; }
 .label-still { grid-column: 1 / -1; justify-self: end; }
-@keyframes label-flow { to { stroke-dashoffset: -9; } } /* one dot and its gap, towards the answer */
 @media (max-width: 1100px) { .label-joined { column-gap: 48px; } }
 @media (max-width: 900px) {
   .label-joined { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -845,6 +852,5 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .label-card-head { flex-wrap: wrap; }
 }
 @media (max-width: 640px) { .label-form textarea { font-size: 16px; } .label-send > * { flex: 1 1 100%; } }
-@media (prefers-reduced-motion: reduce) { .label-flow { animation: none; } .label-still { display: none; } }
 
 .label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'] { opacity: .6; cursor: default; }

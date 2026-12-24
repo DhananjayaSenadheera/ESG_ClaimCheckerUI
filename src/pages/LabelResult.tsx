@@ -1,13 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { formatRulingDate } from '../api/dates'
 import { deleteLabelCheck, startLabelCheck, type LabelAnswer, type LabelCheckView, type LabelClaim } from '../api/labels'
 import { boxesOf, piecesOf, wordsAt } from './labelMarks'
 import { forgetPicture } from './labelPicture'
+import { calm, TIP, type Flow } from '../components/flow'
+import { FlowLine } from '../components/FlowLine'
 
 const ANSWER = { SayItThisWay: { label: 'Say it this way', tone: 'warn' }, DontSayItYet: { label: 'Don’t say it yet', tone: 'bad' } } as const
-const media = (query: string) => window.matchMedia?.(query).matches ?? false
-const calm = () => media('(prefers-reduced-motion: reduce)')
 const SOLD_IN = { Uk: 'the UK', Eu: 'the EU', Both: 'the UK and the EU' }
 const toneOf = (c: LabelClaim) => ANSWER[c.answer]?.tone ?? 'bad'
 
@@ -227,7 +227,7 @@ function Lines({ root, claims }: { root: RefObject<HTMLDivElement | null>; claim
         setPaths([])
       }
     }
-    const later = () => { if (!media('(max-width: 900px)')) frame ||= requestAnimationFrame(measure) } // the style sheet hides the lines there
+    const later = () => { if (!window.matchMedia?.('(max-width: 900px)').matches) frame ||= requestAnimationFrame(measure) } // the style sheet hides the lines there
     const sizes = new ResizeObserver(later)
     el.querySelectorAll('[data-pane], [data-card], img').forEach((x) => sizes.observe(x))
     sizes.observe(el)
@@ -238,32 +238,16 @@ function Lines({ root, claims }: { root: RefObject<HTMLDivElement | null>; claim
   return (
     <>
       <svg className={`label-lines${still ? ' still' : ''}`} aria-hidden="true">
-        {paths.map((p) => <FlowLine key={p.claim} line={p} tone={toneOf(claims[p.claim])} covered={!still && !calm() && !drawn.has(p.claim)} onDrawn={() => setDrawn((d) => new Set(d).add(p.claim))} />)}
+        {paths.map((p) => <FlowLine key={p.claim} line={p} className={`tone-${toneOf(claims[p.claim])}`} delay={Math.min(0.15 * p.claim, 0.6)}
+          covered={!still && !calm() && !drawn.has(p.claim)} onDrawn={() => setDrawn((d) => new Set(d).add(p.claim))} />)}
       </svg>
       {/* Anything that keeps moving must be stoppable by the person. */}
-      <button type="button" className="btn small label-still" onClick={stop}>{still ? 'Move the lines' : 'Stop the lines'}</button>
+      <button type="button" className="btn small flow-still label-still" onClick={stop}>{still ? 'Move the lines' : 'Stop the lines'}</button>
     </>
   )
 }
 
-type Line = { claim: number; d: string; tip: [x: number, y: number] }
-
-/** Dots that flow from the label to the answer, with an arrow head there. The first time, a mask uncovers them in that direction. */
-function FlowLine({ line: { claim, d, tip: [x, y] }, tone, covered, onDrawn }: { line: Line; tone: string; covered: boolean; onDrawn: () => void }) {
-  const id = useId()
-  return (
-    <g className={`tone-${tone}`} mask={covered ? `url(#${id})` : undefined}>
-      {covered && (
-        <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-          <path className="label-draw" d={`${d} H ${x}`} pathLength={1} style={{ animationDelay: `${Math.min(0.15 * claim, 0.6)}s` }} onAnimationEnd={onDrawn} />
-        </mask>
-      )}
-      <path className="label-flow" d={d} />
-      <path className="label-tip" d={`M ${x - TIP} ${y - 5} L ${x} ${y} L ${x - TIP} ${y + 5} Z`} />
-    </g>
-  )
-}
-const TIP = 9
+type Line = Flow & { claim: number }
 
 /**
  * Only for numbers that can be seen, and cards at most one screen away: a long label scrolls in its own pane. On a text, a line starts after the claim's
@@ -284,7 +268,7 @@ function linesIn(el: HTMLElement, claims: number) {
     const [x0, x1, y1, x2, y2] = [(sheet && !words ? sheet.right : mark.right) - all.left, (sheet ?? mark).right - all.left, (mark.top + mark.bottom) / 2 - all.top, card.left - all.left - 2, card.top - all.top + 28]
     const end = x2 - TIP // the curve arrives level, so the arrow head always points straight at the card
     const bend = (end - x1) / 2
-    found.push({ claim: i, d: `M ${x0} ${y1} H ${x1} C ${x1 + bend} ${y1} ${end - bend} ${y2} ${end} ${y2}`, tip: [x2, y2] })
+    found.push({ claim: i, d: `M ${x0} ${y1} H ${x1} C ${x1 + bend} ${y1} ${end - bend} ${y2} ${end} ${y2}`, tip: [x2, y2], turn: 0 })
   }
   return found
 }
