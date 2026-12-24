@@ -387,7 +387,7 @@ describe('label check', () => {
     await userEvent.type(await screen.findByLabelText('Words on the label'), 'Green socks')
     await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
     await userEvent.click(screen.getByRole('link', { name: 'Leave' }))
-    expect(await screen.findByText(/Sending stopped because you went to another check/)).toBeInTheDocument()
+    expect(await screen.findByText(/Sending stopped because you opened a check or tried one again/)).toBeInTheDocument()
     expect(screen.getByLabelText('Words on the label')).toHaveValue('Green socks')
   })
 
@@ -399,7 +399,7 @@ describe('label check', () => {
     await userEvent.type(screen.getByLabelText('Words on the label'), 'Green socks')
     await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText(/Sending stopped because you went to another check/)).toBeInTheDocument()
+    expect(await screen.findByText(/Sending stopped because you opened a check or tried one again/)).toBeInTheDocument()
   })
 
   it('draws a line from each number to its card', async () => {
@@ -468,13 +468,18 @@ describe('label picture', () => {
     expect(bitmap.close).toHaveBeenCalled()
   })
 
-  it('puts light artwork without a background on grey, so light and dark words both stay readable', async () => {
-    const on = async (pixel: number[], type = 'image/png', other = pixel) => { const { pen } = drawing(10, 10, [1000], pixel, other); await preparePicture(new File(['x'], 'a', { type })); return pen.fillStyle }
-    expect(await on([255, 255, 255, 120])).toBe('#777')
-    expect(await on([255, 255, 255, 255], 'image/png', [0, 0, 0, 120])).toBe('#777') // both kinds of words
-    expect(await on([255, 255, 255, 255])).toBe('#fff') // white, but not see-through
-    expect(await on([20, 20, 20, 120])).toBe('#fff')
-    expect(await on([255, 255, 255, 120], 'image/jpeg')).toBe('#fff')
+  it('puts see-through artwork on the ground that hides the least of it', async () => {
+    const on = async (pixel: number[], other = pixel, type = 'image/png') => {
+      const { pen } = drawing(10, 10, [1000], pixel, other)
+      await preparePicture(new File(['x'], 'a', { type }))
+      return pen.fillStyle
+    }
+    const [white, grey, black] = [255, 119, 0].map((c) => [c, c, c, 255])
+    expect(await on(black)).toBe('rgb(255 255 255)')
+    expect(await on(white)).toBe('rgb(119 119 119)')
+    expect(await on(white, black)).toBe('rgb(119 119 119)')
+    expect(await on(white, grey)).toBe('rgb(34 34 34)')
+    expect(await on(white, white, 'image/jpeg')).toBe('') // nothing to see through
   })
 
   it('tries once more when it is too large, then says so', async () => {

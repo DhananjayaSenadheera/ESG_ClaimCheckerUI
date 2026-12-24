@@ -22,9 +22,12 @@ export async function preparePicture(file: File): Promise<Blob> {
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const pen = canvas.getContext('2d')
     if (!pen) throw new Error(NOT_READY)
-    pen.fillStyle = backdropFor(file, bitmap) // JPEG has no see-through parts; without this they turn black
-    pen.fillRect(0, 0, canvas.width, canvas.height)
     pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    if (file.type !== 'image/jpeg') {
+      pen.fillStyle = groundFor(pen, canvas.width, canvas.height)
+      pen.globalCompositeOperation = 'destination-over' // behind what is drawn
+      pen.fillRect(0, 0, canvas.width, canvas.height)
+    }
     for (const quality of [0.9, 0.7]) {
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality))
       if (!blob) throw new Error(NOT_READY)
@@ -37,25 +40,19 @@ export async function preparePicture(file: File): Promise<Blob> {
   }
 }
 
-/**
- * White, but middle grey behind see-through artwork with light parts: white letters on white would be gone,
- * and dark words beside them would be gone on a dark ground. On this grey both can be read.
- */
-function backdropFor(file: File, bitmap: ImageBitmap): string {
-  if (file.type === 'image/jpeg') return '#fff'
-  const small = document.createElement('canvas')
-  small.width = small.height = 256
-  const pen = small.getContext('2d')
-  if (!pen) return '#fff'
-  pen.drawImage(bitmap, 0, 0, 256, 256)
-  const { data } = pen.getImageData(0, 0, 256, 256)
-  let [light, seeThrough] = [false, false]
+/** What can stand behind see-through artwork, by brightness: white first, as on paper. */
+const GROUNDS = [255, 119, 34]
+
+/** JPEG has no see-through parts, so they get the ground that hides the least of the artwork: white letters on white would be gone. */
+function groundFor(pen: CanvasRenderingContext2D, width: number, height: number): string {
+  const { data } = pen.getImageData(0, 0, width, height)
+  const hidden = GROUNDS.map(() => 0)
   for (let i = 0; i < data.length; i += 4) {
-    const alpha = data[i + 3]
-    if (alpha < 250) seeThrough = true
-    if (alpha > 40 && 0.3 * data[i] + 0.6 * data[i + 1] + 0.1 * data[i + 2] > 180) light = true
+    const bright = 0.3 * data[i] + 0.6 * data[i + 1] + 0.1 * data[i + 2]
+    GROUNDS.forEach((g, n) => { if (Math.abs(g - bright) < 60) hidden[n] += data[i + 3] })
   }
-  return seeThrough && light ? '#777' : '#fff'
+  const g = GROUNDS[hidden.indexOf(Math.min(...hidden))]
+  return `rgb(${g} ${g} ${g})`
 }
 
 const NOT_READY = 'This picture could not be prepared. Try a smaller one.'

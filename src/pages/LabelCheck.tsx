@@ -57,7 +57,7 @@ export function LabelCheck() {
 }
 
 /** The person opened another check or tried one again, so the answer to this sending must not move them. */
-const STOPPED = 'Sending stopped because you went to another check. Send the label again if you still need it.'
+const STOPPED = 'Sending stopped because you opened a check or tried one again. Send the label again if you still need it.'
 
 function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortController; onSent: () => void }) {
   const go = useNavigate()
