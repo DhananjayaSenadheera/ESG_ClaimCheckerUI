@@ -796,7 +796,7 @@ button.trail-stop:hover { border-color: var(--line-strong); }
 .label-warning { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); }
 .tone-warn { --tone: var(--warn); --tone-bg: var(--warn-bg); }
 .tone-bad { --tone: var(--bad); --tone-bg: var(--bad-bg); }
-.label-joined { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: start; }
+.label-joined { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px 72px; align-items: start; }
 .label-pane { position: sticky; top: 76px; max-height: calc(100dvh - 100px); overflow: auto; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--pane-bg); }
 .label-pane:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .label-pane > .form-hint { margin-bottom: 12px; }
@@ -830,16 +830,21 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .label-unsure { padding: 16px 18px; margin-bottom: 16px; }
 .label-unsure ul { margin: 8px 0 0; padding-left: 18px; }
 .label-delete { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.label-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.label-lines path { fill: none; stroke: var(--tone); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trail-draw .7s ease-in-out forwards; }
-@media (max-width: 1100px) { .label-joined { gap: 48px; } }
+.label-lines { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.label-flow { fill: none; stroke: var(--tone); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 8; animation: label-flow .8s linear infinite; }
+.label-tip { fill: var(--tone); }
+.label-draw { fill: none; stroke: #fff; stroke-width: 16; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trail-draw 1s ease-in-out forwards; } /* a mask: white is what shows */
+.label-lines.still .label-flow { animation-play-state: paused; }
+.label-still { grid-column: 1 / -1; justify-self: end; }
+@keyframes label-flow { to { stroke-dashoffset: -9; } } /* one dot and its gap, towards the answer */
+@media (max-width: 1100px) { .label-joined { column-gap: 48px; } }
 @media (max-width: 900px) {
   .label-joined { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .label-pane { position: static; max-height: 60dvh; padding: 16px; }
-  .label-lines { display: none; }
+  .label-lines, .label-still { display: none; }
   .label-card-head { flex-wrap: wrap; }
 }
 @media (max-width: 640px) { .label-form textarea { font-size: 16px; } .label-send > * { flex: 1 1 100%; } }
-@media (prefers-reduced-motion: reduce) { .label-lines path { animation: none; stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .label-flow { animation: none; } .label-still { display: none; } }
 
 .label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'] { opacity: .6; cursor: default; }

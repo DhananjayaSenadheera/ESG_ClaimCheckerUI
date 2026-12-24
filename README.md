@@ -17,7 +17,7 @@ The top bar shows whether the API is reachable.
 
 ## Label check
 
-`/label-check` checks the green claims on a clothing label: pasted words, a product page link or a picture. A picture is drawn again in the browser before it is sent (upright, smaller, without the place and camera data in the file). The server keeps no picture, so after a reload the page shows the words that were read. The lines between the label and the answers are decoration: without them, on small screens for example, the numbers join the two.
+`/label-check` checks the green claims on a clothing label: pasted words, a product page link or a picture. A picture is drawn again in the browser before it is sent (upright, smaller, without the place and camera data in the file). The server keeps no picture, so after a reload the page shows the words that were read. The lines between the label and the answers flow from the claim to its answer and can be stopped. They are decoration: without them, on small screens for example, the numbers join the two.
 
 ## Docker
 
