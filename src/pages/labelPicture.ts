@@ -37,23 +37,25 @@ export async function preparePicture(file: File): Promise<Blob> {
   }
 }
 
-/** White, but dark behind light artwork on a see-through background: white letters on white would be gone. */
+/**
+ * White, but middle grey behind see-through artwork with light parts: white letters on white would be gone,
+ * and dark words beside them would be gone on a dark ground. On this grey both can be read.
+ */
 function backdropFor(file: File, bitmap: ImageBitmap): string {
   if (file.type === 'image/jpeg') return '#fff'
   const small = document.createElement('canvas')
-  small.width = small.height = 64
+  small.width = small.height = 256
   const pen = small.getContext('2d')
   if (!pen) return '#fff'
-  pen.drawImage(bitmap, 0, 0, 64, 64)
-  const { data } = pen.getImageData(0, 0, 64, 64)
-  let [ink, light, seeThrough] = [0, 0, false]
+  pen.drawImage(bitmap, 0, 0, 256, 256)
+  const { data } = pen.getImageData(0, 0, 256, 256)
+  let [light, seeThrough] = [false, false]
   for (let i = 0; i < data.length; i += 4) {
     const alpha = data[i + 3]
     if (alpha < 250) seeThrough = true
-    ink += alpha
-    light += alpha * (0.3 * data[i] + 0.6 * data[i + 1] + 0.1 * data[i + 2])
+    if (alpha > 40 && 0.3 * data[i] + 0.6 * data[i + 1] + 0.1 * data[i + 2] > 180) light = true
   }
-  return seeThrough && ink > 0 && light / ink > 200 ? '#333' : '#fff'
+  return seeThrough && light ? '#777' : '#fff'
 }
 
 const NOT_READY = 'This picture could not be prepared. Try a smaller one.'

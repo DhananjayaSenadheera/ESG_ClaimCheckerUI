@@ -39,7 +39,7 @@ export function LabelCheck() {
   const sending = useRef<AbortController | null>(null)
   const begin = () => { sending.current?.abort(); return (sending.current = new AbortController()) }
   useEffect(() => () => {
-    if (!keepSending.current) sending.current?.abort(LEFT)
+    if (!keepSending.current) sending.current?.abort()
     keepSending.current = false
   }, [id])
   const again = () => { setDeleted(null); setRound((r) => r + 1) }
@@ -56,8 +56,8 @@ export function LabelCheck() {
   )
 }
 
-/** Why a sending was stopped: the person opened another check, so its answer must not move them. */
-const LEFT = 'left'
+/** The person opened another check or tried one again, so the answer to this sending must not move them. */
+const STOPPED = 'Sending stopped because you went to another check. Send the label again if you still need it.'
 
 function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortController; onSent: () => void }) {
   const go = useNavigate()
@@ -73,25 +73,22 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
   async function send(e: FormEvent) {
     e.preventDefault()
     if (busy) return
+    setEnded(false)
     const missing = kind === 'text' ? (!text.trim() && 'Enter the words on the label.') || (text.length > MAX_TEXT && `This text is too long: ${text.length.toLocaleString('en-GB')} characters. Send at most ${MAX_TEXT.toLocaleString('en-GB')} at a time.`) : kind === 'url' ? !url.trim() && 'Enter the link of a product page.' : !file && 'Choose a picture of the label.'
     if (missing) return setError(missing)
     const mine = begin()
     setBusy(true)
     setError(null)
-    setEnded(false)
     try {
       const input: LabelInput = kind === 'text' ? { text } : kind === 'url' ? { url: url.trim() } : { picture: await preparePicture(file!) }
       const res = await startLabelCheck(input, market, mine.signal)
-      if (mine.signal.aborted) {
-        if (mine.signal.reason === LEFT) setError('Sending stopped because you opened another page. Send the label again if you still need it.')
-        return
-      }
+      if (mine.signal.aborted) return setError(STOPPED)
       if (!res.ok) { setEnded(res.status === 401); return setError(res.error) }
       if ('picture' in input) keepPicture(res.data.id, input.picture)
       onSent()
       void go(`/label-check/${res.data.id}`, { replace: res.data.id === id })
     } catch (problem) {
-      if (!mine.signal.aborted) setError(problem instanceof Error ? problem.message : 'Something went wrong. Try again.')
+      setError(mine.signal.aborted ? STOPPED : problem instanceof Error ? problem.message : 'Something went wrong. Try again.')
     } finally {
       setBusy(false)
     }

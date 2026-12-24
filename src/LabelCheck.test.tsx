@@ -155,6 +155,9 @@ describe('label check', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in again.')
     expect(screen.getByLabelText('Words on the label')).toHaveValue('Green socks')
     expect(screen.getByRole('link', { name: 'Sign in in a new tab' })).toHaveAttribute('target', '_blank')
+    await userEvent.clear(screen.getByLabelText('Words on the label'))
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(screen.queryByRole('link', { name: 'Sign in in a new tab' })).not.toBeInTheDocument() // another error now
   })
 
   it('does not stop a new sending when an old check is deleted meanwhile', async () => {
@@ -384,8 +387,19 @@ describe('label check', () => {
     await userEvent.type(await screen.findByLabelText('Words on the label'), 'Green socks')
     await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
     await userEvent.click(screen.getByRole('link', { name: 'Leave' }))
-    expect(await screen.findByText(/Sending stopped because you opened another page/)).toBeInTheDocument()
+    expect(await screen.findByText(/Sending stopped because you went to another check/)).toBeInTheDocument()
     expect(screen.getByLabelText('Words on the label')).toHaveValue('Green socks')
+  })
+
+  it('says that a sending stopped when a failed check is tried again', async () => {
+    fakeApi({ [WORDING]: noWords, [GET]: () => json(200, check({ state: 'Failed', answer: null })),
+      [POST]: (init) => new Promise((_, no) => init!.signal!.addEventListener('abort', () => no(new Error('aborted')))) })
+    renderAt('/label-check/k1')
+    await screen.findByRole('button', { name: 'Try again' })
+    await userEvent.type(screen.getByLabelText('Words on the label'), 'Green socks')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/Sending stopped because you went to another check/)).toBeInTheDocument()
   })
 
   it('draws a line from each number to its card', async () => {
@@ -435,12 +449,12 @@ describe('label check', () => {
 describe('label picture', () => {
   const file = new File(['x'], 'tee.png', { type: 'image/png' })
   /** Stands in for the browser's drawing, which jsdom does not have. */
-  function drawing(width: number, height: number, sizes: number[], pixel = [0, 0, 0, 255]) {
+  function drawing(width: number, height: number, sizes: number[], pixel = [0, 0, 0, 255], other = pixel) {
     const bitmap = { width, height, close: vi.fn() }
     const open = vi.fn(async () => bitmap)
     vi.stubGlobal('createImageBitmap', open)
     const drawn = vi.fn()
-    const pen = { fillStyle: '', fillRect: vi.fn(), drawImage: drawn, getImageData: () => ({ data: [...pixel, ...pixel] }) }
+    const pen = { fillStyle: '', fillRect: vi.fn(), drawImage: drawn, getImageData: () => ({ data: [...pixel, ...other] }) }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never)
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done({ size: sizes.shift(), type: 'image/jpeg' } as Blob))
     return { bitmap, open, drawn, pen }
@@ -454,9 +468,10 @@ describe('label picture', () => {
     expect(bitmap.close).toHaveBeenCalled()
   })
 
-  it('puts light artwork without a background on a dark one, so white letters stay readable', async () => {
-    const on = async (pixel: number[], type = 'image/png') => { const { pen } = drawing(10, 10, [1000], pixel); await preparePicture(new File(['x'], 'a', { type })); return pen.fillStyle }
-    expect(await on([255, 255, 255, 120])).toBe('#333')
+  it('puts light artwork without a background on grey, so light and dark words both stay readable', async () => {
+    const on = async (pixel: number[], type = 'image/png', other = pixel) => { const { pen } = drawing(10, 10, [1000], pixel, other); await preparePicture(new File(['x'], 'a', { type })); return pen.fillStyle }
+    expect(await on([255, 255, 255, 120])).toBe('#777')
+    expect(await on([255, 255, 255, 255], 'image/png', [0, 0, 0, 120])).toBe('#777') // both kinds of words
     expect(await on([255, 255, 255, 255])).toBe('#fff') // white, but not see-through
     expect(await on([20, 20, 20, 120])).toBe('#fff')
     expect(await on([255, 255, 255, 120], 'image/jpeg')).toBe('#fff')
