@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LabelCheckView, LabelClaim } from './api/labels'
 import App from './App'
 import { SessionProvider } from './auth/SessionProvider'
+import real from './labelAnswers.json' // saved from the real server and Claude, for made-up labels
 import { boxesOf, piecesOf } from './pages/labelMarks'
 import { forgetPicture, preparePicture } from './pages/labelPicture'
 
@@ -275,6 +276,30 @@ describe('label check', () => {
     renderAt('/label-check/k1')
     await userEvent.click(await screen.findByRole('button', { name: 'Look again' }))
     expect(screen.getByRole('heading', { name: 'Label check' })).toHaveFocus()
+  })
+
+  it('reads the answers of the real server', async () => {
+    fakeApi({ [WORDING]: () => json(200, real.wording), [GET]: () => json(200, real.text) })
+    const page = renderAt('/label-check/k1')
+    expect(await screen.findByRole('heading', { name: '“An eco-friendly staple.”' })).toBeInTheDocument()
+    expect(screen.getAllByText('Don’t say it yet')).toHaveLength(2)
+    // Its share is given already, so only the vague claim gets safer words.
+    expect(screen.getAllByText(/Safer wording/)).toHaveLength(1)
+    expect(screen.getByText(/so you need proof before you print it/)).toBeInTheDocument()
+    expect(screen.getByText(/The rules were last checked on 24 Dec 2026/).textContent).not.toMatch(/@|\/r1/)
+    await userEvent.type(screen.getByLabelText('Words on the label'), 'eco')
+    expect(await screen.findByText(/General green words need a specific fact/, { selector: '.label-instant p' })).toBeInTheDocument()
+    page.unmount()
+
+    fakeApi({ [GET]: () => json(200, real.picture) })
+    const picture = renderAt('/label-check/k1')
+    expect(await screen.findByRole('heading', { name: '“Carbon neutral”' })).toBeInTheDocument()
+    expect(boxesOf(real.picture.lines, real.picture.answer.claims as unknown as LabelClaim[]).map((b) => b.starts)).toEqual([[0], [1], [2]])
+    picture.unmount()
+
+    fakeApi({ [GET]: () => json(200, real.page) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByText(/We found no green claims/)).toBeInTheDocument()
   })
 
   it('speaks of the picture’s own limit when the web server refuses it', async () => {

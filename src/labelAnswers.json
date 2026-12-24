@@ -1,0 +1,385 @@
+{
+ "text": {
+  "id": "01a2a916-0d34-79e1-b186-d6afdc4a4239",
+  "kind": "Text",
+  "market": "Both",
+  "state": "Done",
+  "createdAt": "2026-12-24T17:25:24.4159732+00:00",
+  "completedAt": "2026-12-24T17:25:26.5723377+00:00",
+  "deletedOn": "2027-01-23T17:25:24.4159732+00:00",
+  "pageAddress": null,
+  "text": "Quokkalabel Tee\nMade with 60% recycled polyester.\nAn eco-friendly staple.\nDyed with rainwater.",
+  "textCut": false,
+  "lines": [],
+  "answer": {
+   "note": "This check can miss claims. It is a guide, not legal advice, and it does not say that a claim is true or allowed.",
+   "rulesVersion": "clothing@1.0+4319c506d863/r1",
+   "rulesCheckedOn": "2026-12-24",
+   "expertChecked": false,
+   "claims": [
+    {
+     "answer": "DontSayItYet",
+     "places": [
+      {
+       "start": 16,
+       "length": 33,
+       "end": 49
+      }
+     ],
+     "sentence": {
+      "start": 16,
+      "length": 33,
+      "end": 49
+     },
+     "reasons": [
+      {
+       "code": "CLO-2",
+       "risky": false,
+       "title": "Recycled and organic need a share",
+       "why": "Without a share, people think the whole item is recycled or organic.",
+       "reason": "The share is given. You need proof of it, such as a supplier certificate.",
+       "saferWording": "Made with [share]% recycled [fibre].",
+       "sources": [
+        {
+         "market": "Eu",
+         "title": "Directive (EU) 2024/825",
+         "place": "Annex, point 4b; recital 11",
+         "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+        }
+       ]
+      }
+     ],
+     "proof": "A certificate from your supplier for this material, with the share in this item."
+    },
+    {
+     "answer": "SayItThisWay",
+     "places": [
+      {
+       "start": 50,
+       "length": 23,
+       "end": 73
+      }
+     ],
+     "sentence": {
+      "start": 50,
+      "length": 23,
+      "end": 73
+     },
+     "reasons": [
+      {
+       "code": "CLO-1",
+       "risky": true,
+       "title": "General green words need a specific fact",
+       "why": "People read a general green word as good for the environment as a whole. The EU bans it unless the claim is spelled out clearly in the same place or the product has recognised excellent environmental performance that is relevant to the claim.",
+       "reason": "Too general. Nothing beside it says what is meant.",
+       "saferWording": "Made with [share]% recycled [fibre].",
+       "sources": [
+        {
+         "market": "Eu",
+         "title": "Directive (EU) 2024/825",
+         "place": "Annex, point 4a; Article 1(1)(b), points (p) and (s); recitals 9 and 10",
+         "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+        }
+       ]
+      }
+     ],
+     "proof": "A document that shows this fact for this item."
+    },
+    {
+     "answer": "DontSayItYet",
+     "places": [
+      {
+       "start": 74,
+       "length": 20,
+       "end": 94
+      }
+     ],
+     "sentence": {
+      "start": 74,
+      "length": 20,
+      "end": 94
+     },
+     "reasons": [],
+     "proof": "A document that shows this fact for this item."
+    }
+   ],
+   "notSure": [],
+   "leftOut": 0,
+   "notListed": 0
+  },
+  "problem": null
+ },
+ "picture": {
+  "id": "01a2a916-4bc5-777d-ae38-55ac807cd916",
+  "kind": "Picture",
+  "market": "Both",
+  "state": "Done",
+  "createdAt": "2026-12-24T17:25:40.4220174+00:00",
+  "completedAt": "2026-12-24T17:25:45.158219+00:00",
+  "deletedOn": "2027-01-23T17:25:40.4220174+00:00",
+  "pageAddress": null,
+  "text": "Quokkalabel jacket\nCarbon neutral\n60% recycled cotton\nEco-friendly dye\nWash at 30",
+  "textCut": false,
+  "lines": [
+   {
+    "start": 0,
+    "length": 18,
+    "box": {
+     "left": 0.0675,
+     "top": 0.0747,
+     "width": 0.3855,
+     "height": 0.064
+    }
+   },
+   {
+    "start": 19,
+    "length": 14,
+    "box": {
+     "left": 0.0675,
+     "top": 0.2433,
+     "width": 0.302,
+     "height": 0.0527
+    }
+   },
+   {
+    "start": 34,
+    "length": 19,
+    "box": {
+     "left": 0.0675,
+     "top": 0.41,
+     "width": 0.4115,
+     "height": 0.0613
+    }
+   },
+   {
+    "start": 54,
+    "length": 16,
+    "box": {
+     "left": 0.0675,
+     "top": 0.5767,
+     "width": 0.327,
+     "height": 0.0613
+    }
+   },
+   {
+    "start": 71,
+    "length": 10,
+    "box": {
+     "left": 0.0675,
+     "top": 0.7433,
+     "width": 0.231,
+     "height": 0.0527
+    }
+   }
+  ],
+  "answer": {
+   "note": "This check can miss claims. It is a guide, not legal advice, and it does not say that a claim is true or allowed.",
+   "rulesVersion": "clothing@1.0+4319c506d863/r1",
+   "rulesCheckedOn": "2026-12-24",
+   "expertChecked": false,
+   "claims": [
+    {
+     "answer": "SayItThisWay",
+     "places": [
+      {
+       "start": 19,
+       "length": 14,
+       "end": 33
+      }
+     ],
+     "sentence": {
+      "start": 19,
+      "length": 14,
+      "end": 33
+     },
+     "reasons": [
+      {
+       "code": "CLO-5",
+       "risky": true,
+       "title": "Neutral and net zero claims need their basis",
+       "why": "The EU bans saying a product has a neutral, reduced or positive climate effect when that rests on offsets. In the UK the ad itself must say what the claim rests on.",
+       "reason": "It does not say what this rests on. If it rests on offsets, the EU bans it for products.",
+       "saferWording": "We cut the emissions from making this item by [share]% between [year] and [year].",
+       "sources": [
+        {
+         "market": "Eu",
+         "title": "Directive (EU) 2024/825",
+         "place": "Annex, point 4c; recital 12",
+         "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+        }
+       ]
+      }
+     ],
+     "proof": "The emissions of this item from start to finish, and what was cut, without offsets."
+    },
+    {
+     "answer": "DontSayItYet",
+     "places": [
+      {
+       "start": 34,
+       "length": 19,
+       "end": 53
+      }
+     ],
+     "sentence": {
+      "start": 34,
+      "length": 19,
+      "end": 53
+     },
+     "reasons": [
+      {
+       "code": "CLO-2",
+       "risky": false,
+       "title": "Recycled and organic need a share",
+       "why": "Without a share, people think the whole item is recycled or organic.",
+       "reason": "The share is given. You need proof of it, such as a supplier certificate.",
+       "saferWording": "Made with [share]% recycled [fibre].",
+       "sources": [
+        {
+         "market": "Eu",
+         "title": "Directive (EU) 2024/825",
+         "place": "Annex, point 4b; recital 11",
+         "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+        }
+       ]
+      }
+     ],
+     "proof": "A certificate from your supplier for this material, with the share in this item."
+    },
+    {
+     "answer": "SayItThisWay",
+     "places": [
+      {
+       "start": 54,
+       "length": 16,
+       "end": 70
+      }
+     ],
+     "sentence": {
+      "start": 54,
+      "length": 16,
+      "end": 70
+     },
+     "reasons": [
+      {
+       "code": "CLO-1",
+       "risky": true,
+       "title": "General green words need a specific fact",
+       "why": "People read a general green word as good for the environment as a whole. The EU bans it unless the claim is spelled out clearly in the same place or the product has recognised excellent environmental performance that is relevant to the claim.",
+       "reason": "Too general. Nothing beside it says what is meant.",
+       "saferWording": "Made with [share]% recycled [fibre].",
+       "sources": [
+        {
+         "market": "Eu",
+         "title": "Directive (EU) 2024/825",
+         "place": "Annex, point 4a; Article 1(1)(b), points (p) and (s); recitals 9 and 10",
+         "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+        }
+       ]
+      },
+      {
+       "code": "CLO-3",
+       "risky": true,
+       "title": "Name the material, not how good it is",
+       "why": "Words such as responsible or better do not say what the fabric is. Name the fibre and what is special about it.",
+       "reason": "This does not say what the material is or what is special about it.",
+       "saferWording": "[share]% recycled [fibre], [share]% cotton.",
+       "sources": [
+        {
+         "market": "Eu",
+         "title": "Directive (EU) 2024/825",
+         "place": "Annex, point 4a; recital 10",
+         "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+        }
+       ]
+      }
+     ],
+     "proof": "A laboratory test of this item that names the substance and the amount."
+    }
+   ],
+   "notSure": [],
+   "leftOut": 0,
+   "notListed": 0
+  },
+  "problem": null
+ },
+ "page": {
+  "id": "01a2a916-3455-7876-96ba-f3640d95c49e",
+  "kind": "Page",
+  "market": "Both",
+  "state": "Done",
+  "createdAt": "2026-12-24T17:25:34.4220203+00:00",
+  "completedAt": "2026-12-24T17:25:35.4202547+00:00",
+  "deletedOn": "2027-01-23T17:25:34.4220203+00:00",
+  "pageAddress": "https://example.com/",
+  "text": "This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.",
+  "textCut": false,
+  "lines": [],
+  "answer": {
+   "note": "This check can miss claims. It is a guide, not legal advice, and it does not say that a claim is true or allowed.",
+   "rulesVersion": "clothing@1.0+4319c506d863/r1",
+   "rulesCheckedOn": "2026-12-24",
+   "expertChecked": false,
+   "claims": [],
+   "notSure": [],
+   "leftOut": 0,
+   "notListed": 0
+  },
+  "problem": null
+ },
+ "wording": {
+  "result": "RiskyWordsFound",
+  "note": "This checks the wording only. It does not say that a claim is true or allowed.",
+  "rulesVersion": "clothing@1.0+4319c506d863/r1",
+  "rulesCheckedOn": "2026-12-24",
+  "expertChecked": false,
+  "risky": [
+   {
+    "code": "CLO-1",
+    "title": "General green words need a specific fact",
+    "why": "People read a general green word as good for the environment as a whole. The EU bans it unless the claim is spelled out clearly in the same place or the product has recognised excellent environmental performance that is relevant to the claim.",
+    "saferWording": "Made with [share]% recycled [fibre].",
+    "sources": [
+     {
+      "market": "Eu",
+      "title": "Directive (EU) 2024/825",
+      "place": "Annex, point 4a; Article 1(1)(b), points (p) and (s); recitals 9 and 10",
+      "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+     }
+    ],
+    "count": 1,
+    "places": [
+     {
+      "start": 53,
+      "length": 12,
+      "reason": "Too general. Nothing beside it says what is meant."
+     }
+    ]
+   }
+  ],
+  "needsProof": [
+   {
+    "code": "CLO-2",
+    "title": "Recycled and organic need a share",
+    "why": "Without a share, people think the whole item is recycled or organic.",
+    "saferWording": "Made with [share]% recycled [fibre].",
+    "sources": [
+     {
+      "market": "Eu",
+      "title": "Directive (EU) 2024/825",
+      "place": "Annex, point 4b; recital 11",
+      "url": "https://eur-lex.europa.eu/eli/dir/2024/825/oj"
+     }
+    ],
+    "count": 1,
+    "places": [
+     {
+      "start": 30,
+      "length": 8,
+      "reason": "The share is given. You need proof of it, such as a supplier certificate."
+     }
+    ]
+   }
+  ]
+ }
+}

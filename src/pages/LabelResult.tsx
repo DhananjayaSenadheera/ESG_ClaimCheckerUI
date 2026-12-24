@@ -139,7 +139,7 @@ function ClaimCard({ claim, n, text, onBack }: { claim: LabelClaim; n: number; t
         <div key={`${r.code} ${r.reason}`} className="label-reason">
           <p><strong>{r.title}.</strong> {r.reason || r.why}</p>
           {r.reason && r.why && <p className="form-hint">{r.why}</p>}
-          {r.saferWording && <div className="label-safer"><span>Safer wording: <strong>{r.saferWording}</strong></span><Copy words={r.saferWording} /></div>}
+          {r.risky && r.saferWording && <div className="label-safer"><span>Safer wording: <strong>{r.saferWording}</strong></span><Copy words={r.saferWording} /></div>}
           {r.sources.length > 0 && (
             <p className="form-hint">Based on: {r.sources.map((s, i) => (
               <span key={i}>{i > 0 && ', '}{s.url.startsWith('https://') ? <a className="link" href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> : s.title}{s.place && `, ${s.place}`}</span>
@@ -147,6 +147,7 @@ function ClaimCard({ claim, n, text, onBack }: { claim: LabelClaim; n: number; t
           )}
         </div>
       ))}
+      {claim.reasons.length === 0 && <p className="label-reason">This is a promise about the environment, so you need proof before you print it.</p>}
       {claim.proof && <p className="label-proof"><strong>Proof you need:</strong> {claim.proof}</p>}
     </>
   )
@@ -172,7 +173,7 @@ function Rest({ answer }: { answer: LabelAnswer }) {
       {answer.notListed > 0 && <p className="label-warning">{count(answer.notListed, 'more claim')} did not fit in this list. Check the label in smaller parts.</p>}
       {answer.leftOut > 0 && <p className="form-hint">{count(answer.leftOut, 'possible claim')} left out, because the words are not on the label exactly.</p>}
       {!answer.expertChecked && <p className="label-warning">These rules have not yet been checked by an expert.</p>}
-      <p className="form-hint">{answer.note} Rules {answer.rulesVersion}, checked on {formatRulingDate(answer.rulesCheckedOn)}. This is a guide, not legal advice.</p>
+      <p className="form-hint">{answer.note} The rules were last checked on {formatRulingDate(answer.rulesCheckedOn)}.</p>
     </>
   )
 }
