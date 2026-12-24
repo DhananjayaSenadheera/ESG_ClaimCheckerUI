@@ -23,11 +23,9 @@ export async function preparePicture(file: File): Promise<Blob> {
     const pen = canvas.getContext('2d')
     if (!pen) throw new Error(NOT_READY)
     pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    if (file.type !== 'image/jpeg') {
-      pen.fillStyle = groundFor(pen, canvas.width, canvas.height)
-      pen.globalCompositeOperation = 'destination-over' // behind what is drawn
-      pen.fillRect(0, 0, canvas.width, canvas.height)
-    }
+    pen.fillStyle = file.type === 'image/jpeg' ? '#fff' : groundFor(pen, canvas.width, canvas.height)
+    pen.globalCompositeOperation = 'destination-over' // behind what is drawn
+    pen.fillRect(0, 0, canvas.width, canvas.height)
     for (const quality of [0.9, 0.7]) {
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality))
       if (!blob) throw new Error(NOT_READY)

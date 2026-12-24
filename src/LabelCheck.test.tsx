@@ -479,7 +479,7 @@ describe('label picture', () => {
     expect(await on(white)).toBe('rgb(119 119 119)')
     expect(await on(white, black)).toBe('rgb(119 119 119)')
     expect(await on(white, grey)).toBe('rgb(34 34 34)')
-    expect(await on(white, white, 'image/jpeg')).toBe('') // nothing to see through
+    expect(await on(white, white, 'image/jpeg')).toBe('#fff') // a photo has nothing to see through
   })
 
   it('tries once more when it is too large, then says so', async () => {
