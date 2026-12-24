@@ -787,7 +787,8 @@ button.trail-stop:hover { border-color: var(--line-strong); }
 .label-send { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
 .label-send .field { flex: 0 1 200px; }
 .label-instant p { margin: 0 0 4px; }
-.label-instant:empty { display: none; }
+.label-deleted { margin: 0; }
+.label-deleted:not(:empty) { margin: 16px 0; }
 .label-wait { padding: 18px; }
 .label-wait p { margin: 0 0 4px; }
 .label-result > * { margin-bottom: 16px; }
@@ -806,11 +807,14 @@ button.trail-stop:hover { border-color: var(--line-strong); }
 .label-picture img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
 .label-box { position: absolute; border: 2px solid var(--tone); border-radius: 4px; }
 .label-box.active { box-shadow: 0 0 0 3px var(--tone); }
-.label-ns { position: absolute; right: -12px; top: 50%; display: flex; gap: 2px; transform: translateY(-50%); }
+.label-ns { position: absolute; right: -12px; top: 50%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; transform: translateY(-50%); }
 .label-n { display: inline-grid; place-items: center; flex: none; min-width: 24px; height: 24px; margin: 0 4px 0 0; padding: 0 5px; border: 0; border-radius: 12px; font: 600 12px/1 var(--font-sans); color: var(--surface); background: var(--tone); }
 .label-ns .label-n { margin: 0; }
-button.label-n { cursor: pointer; }
+button.label-n { cursor: pointer; scroll-margin: 80px; }
 button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.label-words { margin-top: 12px; }
+.label-words summary { cursor: pointer; }
+.label-words p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .label-answers ol { display: flex; flex-direction: column; gap: 16px; margin: 0 0 16px; padding: 0; list-style: none; }
 .label-answers > .form-hint { margin-bottom: 12px; }
 .label-answers h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }

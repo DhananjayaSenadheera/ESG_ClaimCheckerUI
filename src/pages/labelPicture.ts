@@ -45,7 +45,9 @@ export function keepPicture(id: string, picture: Blob) {
   forgetPicture()
   kept = { id, url: URL.createObjectURL(picture) }
 }
-export function forgetPicture() {
+/** Without an id, whichever picture is kept: it must not outlive the person's session. */
+export function forgetPicture(id?: string) {
+  if (id && kept?.id !== id) return
   if (kept) URL.revokeObjectURL(kept.url)
   kept = null
 }

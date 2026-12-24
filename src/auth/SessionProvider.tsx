@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
+import { forgetPicture } from '../pages/labelPicture'
 import { SessionContext, type Me, type Session } from './session'
 
 async function loadSession(): Promise<Session> {
@@ -24,6 +25,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void loadSession().then((s) => { if (live) setSession(s) })
     return () => { live = false }
   }, [])
+
+  // The next person in this tab must not see the last one's label picture.
+  const who = session.state === 'signed-in' ? session.me.email : null
+  useEffect(() => () => forgetPicture(), [who])
 
   const value = useMemo(() => ({ session, refresh, signOut }), [session, refresh, signOut])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

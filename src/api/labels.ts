@@ -20,7 +20,7 @@ export type LabelCheckView = {
 }
 export type Market = 'Uk' | 'Eu' | 'Both'
 type WordingRule = { code: string; title: string; why: string; saferWording: string; count: number; places: (Place & { reason: string })[] }
-export type WordingAnswer = { note: string; risky: WordingRule[]; needsProof: WordingRule[] }
+export type WordingAnswer = { note: string; expertChecked: boolean; risky: WordingRule[]; needsProof: WordingRule[] }
 
 export const MAX_TEXT = 20_000
 const CHECKS = '/api/v1/labels/checks'
@@ -57,7 +57,7 @@ export async function startLabelCheck(input: LabelInput, market: Market, signal:
   }
   const res = await within<LabelCheckView>(90_000, signal, CHECKS, init)
   if (res.ok) return res
-  if (res.status === 0) return { ...res, error: 'The answer did not reach us. Check your connection and send it again: the same label is never checked twice.' }
+  if (res.status === 0) return { ...res, error: 'The answer did not reach us. Check your connection, then send the label again.' }
   // Said by the web server in front, whose own limit is for reports.
   if (res.status === 413 && res.error.includes('50 MB')) return { ...res, error: 'The picture is too large. Send one of at most 5 MB.' }
   return res

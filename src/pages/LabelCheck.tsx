@@ -19,17 +19,23 @@ export function LabelCheck() {
   const { session } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [round, setRound] = useState(0)
+  const [deleted, setDeleted] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const go = useNavigate()
+  const onDeleted = () => { setDeleted(true); void go('/label-check'); heading.current?.focus() }
+  const again = () => { setDeleted(false); setRound((r) => r + 1) }
   return (
     <>
-      <h1 className="title">Label check</h1>
+      <h1 className="title" ref={heading} tabIndex={-1}>Label check</h1>
       <p className="lead">Paste the words, add a product page link, or upload your label. Every green claim gets a clear answer.</p>
-      {editor ? <LabelForm onSent={() => setRound((r) => r + 1)} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
-      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={() => setRound((r) => r + 1)} />}
+      {editor ? <LabelForm id={id} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
+      <p role="status" className="label-deleted">{deleted && !id && 'The check was deleted.'}</p>
+      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={again} onDeleted={onDeleted} />}
     </>
   )
 }
 
-function LabelForm({ onSent }: { onSent: () => void }) {
+function LabelForm({ id, onSent }: { id: string | undefined; onSent: () => void }) {
   const go = useNavigate()
   const [kind, setKind] = useState<Kind>('text')
   const [market, setMarket] = useState<Market>('Both')
@@ -39,12 +45,13 @@ function LabelForm({ onSent }: { onSent: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const running = useRef<AbortController | null>(null)
-  useEffect(() => () => running.current?.abort(), [])
+  // Someone who has gone to another check must not be pulled back by an older one that was still being sent.
+  useEffect(() => () => running.current?.abort(), [id])
 
   async function send(e: FormEvent) {
     e.preventDefault()
     if (running.current) return
-    const missing = kind === 'text' ? !text.trim() && 'Enter the words on the label.' : kind === 'url' ? !url.trim() && 'Enter the link of a product page.' : !file && 'Choose a picture of the label.'
+    const missing = kind === 'text' ? (!text.trim() && 'Enter the words on the label.') || (text.length > MAX_TEXT && `This text is too long: ${text.length.toLocaleString('en-GB')} characters. Send at most ${MAX_TEXT.toLocaleString('en-GB')} at a time.`) : kind === 'url' ? !url.trim() && 'Enter the link of a product page.' : !file && 'Choose a picture of the label.'
     if (missing) return setError(missing)
     const mine = (running.current = new AbortController())
     setBusy(true)
@@ -60,8 +67,8 @@ function LabelForm({ onSent }: { onSent: () => void }) {
     } catch (problem) {
       if (!mine.signal.aborted) setError(problem instanceof Error ? problem.message : 'Something went wrong. Try again.')
     } finally {
-      running.current = null
-      if (!mine.signal.aborted) setBusy(false)
+      if (running.current === mine) running.current = null
+      setBusy(false)
     }
   }
 
@@ -70,13 +77,13 @@ function LabelForm({ onSent }: { onSent: () => void }) {
       <div className="label-kinds" role="group" aria-label="What do you have?">
         {KINDS.map((k) => (
           <button key={k.kind} type="button" className={`btn${kind === k.kind ? ' on' : ''}`} aria-pressed={kind === k.kind} disabled={busy}
-            onClick={() => { setKind(k.kind); setFile(null); setError(null) }}>{k.label}</button>
+            onClick={() => { if (kind === k.kind) return; setKind(k.kind); setFile(null); setError(null) }}>{k.label}</button>
         ))}
       </div>
       {kind === 'text' && (
         <>
           <label className="field">Words on the label
-            <textarea rows={5} maxLength={MAX_TEXT} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="For example: Our eco-friendly T-shirt, made with 60% recycled cotton." />
+            <textarea rows={5} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="For example: Our eco-friendly T-shirt, made with 60% recycled cotton." />
           </label>
           <InstantWording text={text} />
         </>
@@ -96,7 +103,7 @@ function LabelForm({ onSent }: { onSent: () => void }) {
 function InstantWording({ text }: { text: string }) {
   const [seen, setSeen] = useState<{ text: string; answer: WordingAnswer } | null>(null)
   useEffect(() => {
-    if (!text.trim()) return
+    if (!text.trim() || text.length > MAX_TEXT) return
     const mine = new AbortController()
     const timer = setTimeout(async () => {
       const res = await checkWording(text, mine.signal)
@@ -114,7 +121,7 @@ function InstantWording({ text }: { text: string }) {
         <>
           <p><span className={`pill ${answer.risky.length ? 'tone-warn' : ''}`}>{answer.risky.length ? 'Risky words found' : 'No risky words found'}</span> {list(answer.risky)}</p>
           {answer.needsProof.length > 0 && <p className="form-hint">Needs proof: {list(answer.needsProof)}</p>}
-          <p className="form-hint">{answer.note}</p>
+          <p className="form-hint">{answer.note}{!answer.expertChecked && ' These rules have not yet been checked by an expert.'}</p>
         </>
       )}
     </div>
@@ -156,17 +163,29 @@ function useLabelCheck(id: string): Seen {
   return seen
 }
 
-function OneCheck({ id, editor, again }: { id: string; editor: boolean; again: () => void }) {
-  const { view, stopped } = useLabelCheck(id)
+type One = { id: string; editor: boolean; again: () => void; onDeleted: () => void }
+
+function OneCheck({ id, editor, again, onDeleted }: One) {
+  const seen = useLabelCheck(id)
+  const { view } = seen
+  const n = view?.answer?.claims.length
+  // One region that is there from the start: screen readers often miss one that arrives together with its words.
+  const said = !view || seen.stopped ? '' : n !== undefined ? `The check is done. ${n} ${n === 1 ? 'claim' : 'claims'} found.` : view.state === 'Failed' ? 'The check could not be finished.' : waiting(view.state)
+  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} onDeleted={onDeleted} /></>
+}
+
+const waiting = (state: LabelCheckView['state']) => (state === 'Queued' ? 'Waiting for its turn…' : 'Reading the label and checking each claim…')
+
+function CheckBody({ view, stopped, id, editor, again, onDeleted }: One & Seen) {
   if (stopped) return <div className="empty" role="alert"><p>{stopped}</p><button type="button" className="btn" onClick={again}>Look again</button></div>
   if (!view) return <Loading label="Opening the check" />
   if (view.state === 'Queued' || view.state === 'Running') {
     return (
       <section className="card label-wait" aria-label="Progress">
-        <p role="status">{view.state === 'Queued' ? 'Waiting for its turn…' : 'Reading the label and checking each claim…'}</p>
+        <p aria-hidden="true">{waiting(view.state)}</p>
         <p className="form-hint">This often takes less than a minute. You can leave this page and come back to its address.</p>
       </section>
     )
   }
-  return <LabelResult view={view} picture={pictureOf(id)} editor={editor} />
+  return <LabelResult view={view} picture={pictureOf(id)} editor={editor} again={again} onDeleted={onDeleted} />
 }

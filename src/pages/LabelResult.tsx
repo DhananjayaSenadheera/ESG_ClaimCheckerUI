@@ -1,32 +1,65 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { formatRulingDate } from '../api/dates'
-import { deleteLabelCheck, type LabelAnswer, type LabelCheckView, type LabelClaim } from '../api/labels'
+import { deleteLabelCheck, startLabelCheck, type LabelAnswer, type LabelCheckView, type LabelClaim } from '../api/labels'
 import { boxesOf, piecesOf, wordsAt } from './labelMarks'
 import { forgetPicture } from './labelPicture'
 
 const ANSWER = { SayItThisWay: { label: 'Say it this way', tone: 'warn' }, DontSayItYet: { label: 'Don’t say it yet', tone: 'bad' } } as const
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+const SOLD_IN = { Uk: 'the UK', Eu: 'the EU', Both: 'the UK and the EU' }
 const toneOf = (c: LabelClaim) => ANSWER[c.answer]?.tone ?? 'bad'
 
 /** A finished check: the label on the left, a card for each claim on the right, and lines that join them. */
-export function LabelResult({ view, picture, editor }: { view: LabelCheckView; picture: string | null; editor: boolean }) {
+type Props = { view: LabelCheckView; picture: string | null; editor: boolean; again: () => void; onDeleted: () => void }
+
+export function LabelResult({ view, picture, editor, again, onDeleted }: Props) {
   const { answer, text } = view
   return (
     <section className="label-result" aria-label="Result">
-      <p className="sr-only" role="status">{answer ? `The check is done. ${count(answer.claims.length, 'claim')} found.` : 'The check could not be finished.'}</p>
+      <p className="form-hint">Checked for a label sold in {SOLD_IN[view.market]}.</p>
       {view.pageAddress && <p className="form-hint label-address">Page: {view.pageAddress}</p>}
       {view.textCut && <p className="label-warning">Only the first part of this page was read. Paste the rest as text to check it too.</p>}
       {answer && text !== null
         ? <Joined view={view} answer={answer} text={text} picture={picture} />
-        : <p className="form-error" role="alert">{view.problem?.message ?? 'This check could not be finished.'} {editor && 'Send the label again to try once more.'}</p>}
+        : <Failed view={view} editor={editor} again={again} />}
       <p className="form-hint">This check is deleted on {formatRulingDate(view.deletedOn)}.</p>
-      {editor && <Delete id={view.id} />}
+      {editor && <Delete id={view.id} onDeleted={onDeleted} />}
     </section>
   )
 }
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** The words of a text are still here, so it can be tried again. A picture or a link's full address was never kept. */
+function Failed({ view, editor, again }: { view: LabelCheckView; editor: boolean; again: () => void }) {
+  const go = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mounted = useMounted()
+  async function retry(text: string) {
+    setBusy(true)
+    const res = await startLabelCheck({ text }, view.market, new AbortController().signal)
+    if (!mounted.current) return
+    if (!res.ok) { setBusy(false); return setError(res.error) }
+    again()
+    void go(`/label-check/${res.data.id}`)
+  }
+  return (
+    <div className="label-failed">
+      <p className="form-error" role="alert">{error ?? view.problem?.message ?? 'This check could not be finished.'}</p>
+      {editor && (view.kind === 'Text' && view.text
+        ? <button type="button" className="btn" disabled={busy} onClick={() => void retry(view.text!)}>{busy ? 'Sending…' : 'Try again'}</button>
+        : <p className="form-hint">To try again, send the {view.kind === 'Page' ? 'link' : view.kind === 'Picture' ? 'picture' : 'text'} above once more.</p>)}
+    </div>
+  )
+}
+
+function useMounted() {
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  return mounted
+}
 
 function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer: LabelAnswer; text: string; picture: string | null }) {
   const [active, setActive] = useState<number | null>(null)
@@ -42,7 +75,9 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
   const number = (i: number) => (
     <button key={i} type="button" data-mark={i} className={`label-n tone-${toneOf(claims[i])}`} aria-label={`Claim ${i + 1}, go to its answer`} onClick={() => jump('card', i)}>{i + 1}</button>
   )
-  const marked = new Set(picture ? boxesOf(view.lines, claims).flatMap((b) => b.claims) : piecesOf(text, claims).flatMap((p) => p.claims))
+  const pieces = useMemo(() => piecesOf(text, claims), [text, claims])
+  const boxes = useMemo(() => boxesOf(view.lines, claims), [view.lines, claims])
+  const marked = new Set((picture ? boxes : pieces).flatMap((b) => b.starts))
 
   return (
     <div className="label-joined" ref={root}>
@@ -52,7 +87,7 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
         {picture ? (
           <div className="label-picture">
             <img src={picture} alt="Your label" />
-            {boxesOf(view.lines, claims).map((b, i) => (
+            {boxes.map((b, i) => (
               <span key={i} className={`label-box tone-${toneOf(claims[b.claims[0]])}${active !== null && b.claims.includes(active) ? ' active' : ''}`}
                 style={{ left: `${b.box.left * 100}%`, top: `${b.box.top * 100}%`, width: `${b.box.width * 100}%`, height: `${b.box.height * 100}%` }}>
                 {b.starts.length > 0 && <span className="label-ns">{b.starts.map(number)}</span>}
@@ -61,7 +96,7 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
           </div>
         ) : (
           <p className="label-text" data-sheet>
-            {piecesOf(text, claims).map((p) => (
+            {pieces.map((p) => (
               <span key={p.at}>
                 {p.starts.map(number)}
                 {p.claims.length ? <mark data-last={/^\s*(\n|$)/.test(text.slice(p.at + p.text.length)) || undefined} className={`tone-${toneOf(claims[p.claims[0]])}${active !== null && p.claims.includes(active) ? ' active' : ''}`}>{p.text}</mark> : p.text}
@@ -69,6 +104,7 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
             ))}
           </p>
         )}
+        {picture && <details className="label-words"><summary>The words we read on it</summary><p>{text}</p></details>}
       </div>
       <div className="label-answers">
         {claims.length === 0 && <div className="empty">We found no green claims in these words. That does not mean that the label follows the rules.</div>}
@@ -139,22 +175,27 @@ function Rest({ answer }: { answer: LabelAnswer }) {
   )
 }
 
-function Delete({ id }: { id: string }) {
-  const go = useNavigate()
+function Delete({ id, onDeleted }: { id: string; onDeleted: () => void }) {
+  const mounted = useMounted()
+  const first = useRef<HTMLButtonElement>(null)
+  const asked = useRef(false)
   const [step, setStep] = useState<'no' | 'sure' | 'busy'>('no')
   const [error, setError] = useState<string | null>(null)
+  // The pressed button is gone after each step, so the keyboard goes to the safe one in its place.
+  useEffect(() => { if (asked.current && step !== 'busy') first.current?.focus() }, [step])
   async function remove() {
     setStep('busy')
     const res = await deleteLabelCheck(id)
+    if (res.ok || res.status === 404) forgetPicture(id)
+    if (!mounted.current) return
     if (!res.ok && res.status !== 404) { setError(res.error); return setStep('no') }
-    forgetPicture()
-    void go('/label-check')
+    onDeleted()
   }
   return (
     <div className="label-delete">
       {step === 'no'
-        ? <button type="button" className="btn small" onClick={() => { setError(null); setStep('sure') }}>Delete this check</button>
-        : <><span>Delete it for everyone in your workspace?</span><button type="button" className="btn small" disabled={step === 'busy'} onClick={() => void remove()}>Yes, delete</button><button type="button" className="btn small" disabled={step === 'busy'} onClick={() => setStep('no')}>Keep it</button></>}
+        ? <button ref={first} type="button" className="btn small" onClick={() => { asked.current = true; setError(null); setStep('sure') }}>Delete this check</button>
+        : <><span id="label-delete-ask">Delete it for everyone in your workspace?</span><button type="button" className="btn small" aria-describedby="label-delete-ask" disabled={step === 'busy'} onClick={() => void remove()}>Yes, delete</button><button ref={first} type="button" className="btn small" aria-describedby="label-delete-ask" disabled={step === 'busy'} onClick={() => setStep('no')}>Keep it</button></>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
   )

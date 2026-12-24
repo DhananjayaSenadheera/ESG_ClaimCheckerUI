@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { Link, MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LabelCheckView, LabelClaim } from './api/labels'
 import App from './App'
@@ -46,7 +46,8 @@ const check = (over: Partial<LabelCheckView> = {}): LabelCheckView => ({
 const GET = 'GET /api/v1/labels/checks/k1'
 const POST = 'POST /api/v1/labels/checks'
 const WORDING = 'POST /api/v1/labels/wording'
-const noWords = () => json(200, { note: 'Words only.', risky: [], needsProof: [] })
+const SAID = { selector: '[role=status]' }
+const noWords = () => json(200, { note: 'Words only.', expertChecked: false, risky: [], needsProof: [] })
 const calls = (f: ReturnType<typeof fakeApi>, key: string) => f.mock.calls.filter(([u, i]) => `${i?.method ?? 'GET'} ${String(u)}` === key)
 
 describe('label check', () => {
@@ -56,7 +57,7 @@ describe('label check', () => {
     renderAt('/label-check')
     await userEvent.type(await screen.findByLabelText('Words on the label'), 'An eco-friendly staple.')
     await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
-    expect(await screen.findByText('Waiting for its turn…')).toBeInTheDocument()
+    expect(await screen.findByText('Waiting for its turn…', SAID)).toBeInTheDocument()
     expect(JSON.parse(String(calls(f, POST)[0][1]?.body))).toEqual({ text: 'An eco-friendly staple.', market: 'Both' })
 
     state = 'Done'
@@ -92,7 +93,7 @@ describe('label check', () => {
     fakeApi({ [WORDING]: () => new Promise((done) => waiting.push(done)) })
     renderAt('/label-check')
     const box = await screen.findByLabelText('Words on the label')
-    const risky = (title: string) => json(200, { note: 'Words only.', risky: [{ code: 'C', title, why: '', saferWording: '', count: 1, places: [] }], needsProof: [] })
+    const risky = (title: string) => json(200, { note: 'Words only.', expertChecked: false, risky: [{ code: 'C', title, why: '', saferWording: '', count: 1, places: [] }], needsProof: [] })
     fireEvent.change(box, { target: { value: 'eco' } })
     await act(() => vi.advanceTimersByTimeAsync(450))
     fireEvent.change(box, { target: { value: 'carbon neutral' } })
@@ -101,6 +102,7 @@ describe('label check', () => {
     await act(async () => { waiting[1](risky('Newer')); waiting[0](risky('Older')) })
     expect(await screen.findByText('Newer')).toBeInTheDocument()
     expect(screen.queryByText('Older')).not.toBeInTheDocument()
+    expect(screen.getByText(/not yet been checked by an expert/)).toBeInTheDocument()
   })
 
   it('goes on after a lost connection, and stops after three', async () => {
@@ -110,7 +112,7 @@ describe('label check', () => {
     renderAt('/label-check/k1')
     await screen.findByLabelText('Words on the label')
     await act(() => vi.advanceTimersByTimeAsync(4100))
-    expect(screen.getByText('Reading the label and checking each claim…')).toBeInTheDocument()
+    expect(screen.getByText('Reading the label and checking each claim…', SAID)).toBeInTheDocument()
     lost = 99
     await act(() => vi.advanceTimersByTimeAsync(6100))
     expect(screen.getByText('We lost the connection.')).toBeInTheDocument()
@@ -119,18 +121,18 @@ describe('label check', () => {
     expect(calls(f, GET)).toHaveLength(asked)
     lost = 0
     fireEvent.click(screen.getByRole('button', { name: 'Look again' }))
-    await waitFor(() => expect(screen.getByText('Reading the label and checking each claim…')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Reading the label and checking each claim…', SAID)).toBeInTheDocument())
   })
 
   it('stops asking when the page is left, and after ten minutes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const f = fakeApi({ [GET]: () => json(200, check({ state: 'Running', answer: null })) })
     const page = renderAt('/label-check/k1')
-    await screen.findByText('Reading the label and checking each claim…')
+    await screen.findByText('Reading the label and checking each claim…', SAID)
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000 + 4000))
     expect(screen.getByText(/taking longer than it should/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Look again' }))
-    await screen.findByText('Reading the label and checking each claim…')
+    await screen.findByText('Reading the label and checking each claim…', SAID)
     page.unmount()
     const asked = calls(f, GET).length
     await vi.advanceTimersByTimeAsync(10_000)
@@ -185,8 +187,75 @@ describe('label check', () => {
     renderAt('/label-check/k1')
     await userEvent.click(await screen.findByRole('button', { name: 'Delete this check' }))
     expect(calls(f, 'DELETE /api/v1/labels/checks/k1')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Keep it' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(screen.getByRole('button', { name: 'Delete this check' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete this check' }))
     await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Result' })).not.toBeInTheDocument())
+    expect(await screen.findByText('The check was deleted.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Result' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Label check' })).toHaveFocus()
+  })
+
+  it('says why a check could not be deleted, and keeps it', async () => {
+    fakeApi({ [GET]: () => json(200, check()), 'DELETE /api/v1/labels/checks/k1': () => json(503, { error: 'Try again in a minute.' }) })
+    renderAt('/label-check/k1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete this check' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    expect(await screen.findByText('Try again in a minute.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '“eco-friendly”' })).toBeInTheDocument()
+  })
+
+  it.each(['delete', 'send'])('does not pull someone back after a slow %s', async (what) => {
+    let done: (r: Response) => void = () => {}
+    const slow = () => new Promise<Response>((r) => { done = r })
+    const f = fakeApi({ [WORDING]: noWords, [GET]: () => json(200, check()), [POST]: slow, 'DELETE /api/v1/labels/checks/k1': slow, 'GET /api/v1/labels/checks/k2': () => json(200, check({ id: 'k2' })) })
+    render(<MemoryRouter initialEntries={['/label-check/k1']}><Link to="/label-check/k2">Other check</Link><SessionProvider><App /></SessionProvider></MemoryRouter>)
+    await screen.findByRole('heading', { name: '“eco-friendly”' })
+    if (what === 'delete') {
+      await userEvent.click(screen.getByRole('button', { name: 'Delete this check' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    } else {
+      await userEvent.type(screen.getByLabelText('Words on the label'), 'eco')
+      await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    }
+    await userEvent.click(screen.getByRole('link', { name: 'Other check' }))
+    await waitFor(() => expect(calls(f, 'GET /api/v1/labels/checks/k2')).toHaveLength(1))
+    await act(async () => done(what === 'delete' ? new Response(null, { status: 204 }) : json(202, check())))
+    await screen.findByRole('button', { name: 'Check this label' })
+    expect(screen.getByRole('heading', { name: '“eco-friendly”' })).toBeInTheDocument()
+    expect(screen.queryByText('The check was deleted.')).not.toBeInTheDocument()
+    expect(calls(f, GET)).toHaveLength(1)
+  })
+
+  it('refuses a text that is too long, and never cuts it', async () => {
+    const f = fakeApi({})
+    renderAt('/label-check')
+    const box = await screen.findByLabelText('Words on the label')
+    fireEvent.change(box, { target: { value: 'a'.repeat(20_001) } })
+    expect(box).not.toHaveAttribute('maxlength')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('This text is too long: 20,001 characters.')
+    expect(calls(f, POST)).toHaveLength(0)
+  })
+
+  it('tries a failed text again for the same market, which is shown', async () => {
+    let failed = true
+    const f = fakeApi({ [POST]: () => { failed = false; return json(202, check({ state: 'Queued', answer: null })) },
+      [GET]: () => json(200, check(failed ? { market: 'Uk', state: 'Failed', answer: null, problem: { code: 'Busy', message: 'Claude is busy.' } } : { market: 'Uk' })) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByText('Checked for a label sold in the UK.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: '“eco-friendly”' })).toBeInTheDocument()
+    expect(JSON.parse(String(calls(f, POST)[0][1]?.body))).toEqual({ text: TEXT, market: 'Uk' })
+  })
+
+  it('speaks of the picture’s own limit when the web server refuses it', async () => {
+    fakeApi({ [POST]: () => new Response('<html>', { status: 413 }), [WORDING]: noWords })
+    renderAt('/label-check')
+    await userEvent.type(await screen.findByLabelText('Words on the label'), 'eco')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(await screen.findByText('The picture is too large. Send one of at most 5 MB.')).toBeInTheDocument()
   })
 
   it('draws a line from each number to its card', async () => {
@@ -252,12 +321,15 @@ describe('label picture', () => {
     const page = renderAt('/label-check')
     await userEvent.click(await screen.findByRole('button', { name: 'Label picture' }))
     await userEvent.upload(screen.getByLabelText(/Picture of the label/), file)
+    await userEvent.click(screen.getByRole('button', { name: 'Label picture' })) // already chosen: the file stays
     await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
     expect(await screen.findByRole('img', { name: 'Your label' })).toHaveAttribute('src', 'blob:label')
     expect(screen.getByRole('button', { name: 'Claim 1, go to its answer' })).toBeInTheDocument()
     // The second claim's line has no box: its card stays, without a way to the label.
     expect(screen.queryByRole('button', { name: 'Claim 2, show it on the label' })).not.toBeInTheDocument()
+    expect(screen.getByText('The words we read on it')).toBeInTheDocument()
     page.unmount()
+    expect(drop).toHaveBeenCalledWith('blob:label') // gone with the session
 
     fakeApi({ 'GET /api/v1/labels/checks/k2': () => json(200, check({ id: 'k2', kind: 'Picture', lines })) })
     renderAt('/label-check/k2')
