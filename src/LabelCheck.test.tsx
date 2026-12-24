@@ -1,0 +1,282 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { LabelCheckView, LabelClaim } from './api/labels'
+import App from './App'
+import { SessionProvider } from './auth/SessionProvider'
+import { boxesOf, piecesOf } from './pages/labelMarks'
+import { forgetPicture, preparePicture } from './pages/labelPicture'
+
+type Handler = (init?: RequestInit) => Response | Promise<Response>
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+function fakeApi(routes: Record<string, Handler>, roles = ['Analyst']) {
+  const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url === '/health') return new Response('Healthy')
+    const key = `${init?.method ?? 'GET'} ${url}`
+    if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
+    const h = routes[key]
+    if (!h) throw new Error(`Unexpected request ${key}`)
+    return h(init)
+  })
+  vi.stubGlobal('fetch', f)
+  return f
+}
+const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>)
+afterEach(() => { forgetPicture(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks() })
+
+const TEXT = 'Quokka tee\nAn eco-friendly staple.\nMade with 60% recycled cotton.'
+const at = (words: string) => ({ start: TEXT.indexOf(words), length: words.length })
+const source = { market: 'Eu', title: 'Directive (EU) 2024/825', place: 'Annex, 4a', url: 'https://eur-lex.example/825' }
+const claim = (words: string, over: Partial<LabelClaim> = {}): LabelClaim => ({
+  answer: 'SayItThisWay', places: [at(words)], sentence: at(words), proof: 'A test report.',
+  reasons: [{ code: 'CLO-1', risky: true, title: 'General green words', why: 'Shoppers cannot tell what it means.', reason: 'Too general.', saferWording: 'Say what is better, and by how much.', sources: [source] }], ...over,
+})
+const answer = {
+  note: 'This checks the words only.', rulesVersion: 'clothing-1.0', rulesCheckedOn: '2026-12-24', expertChecked: false, notSure: [], leftOut: 0, notListed: 0,
+  claims: [claim('eco-friendly'), claim('60% recycled cotton', { answer: 'DontSayItYet', reasons: [] })],
+}
+const check = (over: Partial<LabelCheckView> = {}): LabelCheckView => ({
+  id: 'k1', kind: 'Text', market: 'Both', state: 'Done', createdAt: '2026-12-24T10:00:00Z', completedAt: '2026-12-24T10:00:03Z', deletedOn: '2027-01-23T10:00:00Z',
+  pageAddress: null, text: TEXT, textCut: false, lines: [], answer, problem: null, ...over,
+})
+const GET = 'GET /api/v1/labels/checks/k1'
+const POST = 'POST /api/v1/labels/checks'
+const WORDING = 'POST /api/v1/labels/wording'
+const noWords = () => json(200, { note: 'Words only.', risky: [], needsProof: [] })
+const calls = (f: ReturnType<typeof fakeApi>, key: string) => f.mock.calls.filter(([u, i]) => `${i?.method ?? 'GET'} ${String(u)}` === key)
+
+describe('label check', () => {
+  it('sends the words, waits, and joins each claim with its answer', async () => {
+    let state: LabelCheckView['state'] = 'Queued'
+    const f = fakeApi({ [WORDING]: noWords, [POST]: () => json(202, check({ state, answer: null })), [GET]: () => json(200, state === 'Done' ? check() : check({ state, answer: null })) })
+    renderAt('/label-check')
+    await userEvent.type(await screen.findByLabelText('Words on the label'), 'An eco-friendly staple.')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(await screen.findByText('Waiting for its turn…')).toBeInTheDocument()
+    expect(JSON.parse(String(calls(f, POST)[0][1]?.body))).toEqual({ text: 'An eco-friendly staple.', market: 'Both' })
+
+    state = 'Done'
+    const card = (await screen.findByRole('heading', { name: '“eco-friendly”' }, { timeout: 4000 })).closest('li')!
+    expect(within(card).getByText('Say it this way')).toBeInTheDocument()
+    expect(within(card).getByText('Say what is better, and by how much.')).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: source.title })).toHaveAttribute('href', source.url)
+    expect(screen.getByText('Don’t say it yet')).toBeInTheDocument()
+    expect(screen.getByText('These rules have not yet been checked by an expert.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Claim 1, go to its answer' }))
+    expect(card).toHaveFocus()
+    await userEvent.click(within(card).getByRole('button', { name: 'Claim 1, show it on the label' }))
+    expect(screen.getByRole('button', { name: 'Claim 1, go to its answer' })).toHaveFocus()
+  })
+
+  it('asks for something to check, and shows the server’s own words when it refuses', async () => {
+    const f = fakeApi({ [POST]: () => json(422, { error: 'This page could not be opened.' }) })
+    renderAt('/label-check')
+    await userEvent.click(await screen.findByRole('button', { name: 'Page link' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the link of a product page.')
+    expect(calls(f, POST)).toHaveLength(0)
+    await userEvent.type(screen.getByLabelText('Link of the product page'), 'https://shop.example/tee')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(await screen.findByText('This page could not be opened.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Link of the product page')).toHaveValue('https://shop.example/tee')
+  })
+
+  it('shows risky words while typing, and never an answer to older words', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const waiting: ((r: Response) => void)[] = []
+    fakeApi({ [WORDING]: () => new Promise((done) => waiting.push(done)) })
+    renderAt('/label-check')
+    const box = await screen.findByLabelText('Words on the label')
+    const risky = (title: string) => json(200, { note: 'Words only.', risky: [{ code: 'C', title, why: '', saferWording: '', count: 1, places: [] }], needsProof: [] })
+    fireEvent.change(box, { target: { value: 'eco' } })
+    await act(() => vi.advanceTimersByTimeAsync(450))
+    fireEvent.change(box, { target: { value: 'carbon neutral' } })
+    await act(() => vi.advanceTimersByTimeAsync(450))
+    expect(waiting).toHaveLength(2)
+    await act(async () => { waiting[1](risky('Newer')); waiting[0](risky('Older')) })
+    expect(await screen.findByText('Newer')).toBeInTheDocument()
+    expect(screen.queryByText('Older')).not.toBeInTheDocument()
+  })
+
+  it('goes on after a lost connection, and stops after three', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let lost = 2
+    const f = fakeApi({ [GET]: () => { if (lost-- > 0) throw new TypeError('offline'); return json(200, check({ state: 'Running', answer: null })) } })
+    renderAt('/label-check/k1')
+    await screen.findByLabelText('Words on the label')
+    await act(() => vi.advanceTimersByTimeAsync(4100))
+    expect(screen.getByText('Reading the label and checking each claim…')).toBeInTheDocument()
+    lost = 99
+    await act(() => vi.advanceTimersByTimeAsync(6100))
+    expect(screen.getByText('We lost the connection.')).toBeInTheDocument()
+    const asked = calls(f, GET).length
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    expect(calls(f, GET)).toHaveLength(asked)
+    lost = 0
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }))
+    await waitFor(() => expect(screen.getByText('Reading the label and checking each claim…')).toBeInTheDocument())
+  })
+
+  it('stops asking when the page is left, and after ten minutes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const f = fakeApi({ [GET]: () => json(200, check({ state: 'Running', answer: null })) })
+    const page = renderAt('/label-check/k1')
+    await screen.findByText('Reading the label and checking each claim…')
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000 + 4000))
+    expect(screen.getByText(/taking longer than it should/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }))
+    await screen.findByText('Reading the label and checking each claim…')
+    page.unmount()
+    const asked = calls(f, GET).length
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(calls(f, GET)).toHaveLength(asked)
+  })
+
+  it.each([[404, 'This check does not exist, or it was deleted.'], [401, 'Please sign in again.'], [403, 'You do not have access to this.']])('ends at once on %i', async (status, words) => {
+    const f = fakeApi({ [GET]: () => json(status) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByText(words)).toBeInTheDocument()
+    expect(calls(f, GET)).toHaveLength(1)
+  })
+
+  it('says why a check failed', async () => {
+    fakeApi({ [GET]: () => json(200, check({ state: 'Failed', answer: null, text: null, problem: { code: 'Busy', message: 'Claude did not answer. Try again later.' } })) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByText(/Claude did not answer/)).toBeInTheDocument()
+  })
+
+  it('never lets an empty or a partial answer look like a good one', async () => {
+    fakeApi({ [GET]: () => json(200, check({ kind: 'Page', pageAddress: 'https://shop.example/tee', textCut: true, answer: { ...answer, claims: [], notSure: [{ words: 'bio cotton', place: null }], leftOut: 1, notListed: 2 } })) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByText(/That does not mean that the label follows the rules/)).toBeInTheDocument()
+    expect(screen.getByText(/Only the first part of this page was read/)).toBeInTheDocument()
+    expect(screen.getByText('“bio cotton”')).toBeInTheDocument()
+    expect(screen.getByText(/2 more claims did not fit/)).toBeInTheDocument()
+    expect(screen.getByText(/1 possible claim left out/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'The label' })).getByText(/Quokka tee/)).toBeInTheDocument()
+  })
+
+  it('shows hostile words as words, and links only to https', async () => {
+    const text = '<img src=x onerror=alert(1)> eco'
+    const bad = claim('eco', { places: [{ start: 29, length: 3 }] })
+    bad.reasons = [{ ...bad.reasons[0], sources: [{ ...source, url: 'javascript:alert(1)' }] }]
+    fakeApi({ [GET]: () => json(200, check({ text, answer: { ...answer, claims: [bad] } })) })
+    renderAt('/label-check/k1')
+    await screen.findByRole('heading', { name: '“eco”' })
+    expect(document.querySelector('.label-text img')).toBeNull()
+    expect(screen.queryByRole('link', { name: source.title })).not.toBeInTheDocument()
+  })
+
+  it('lets a viewer read, but not check or delete', async () => {
+    fakeApi({ [GET]: () => json(200, check()) }, ['Viewer'])
+    renderAt('/label-check/k1')
+    await screen.findByRole('heading', { name: '“eco-friendly”' })
+    expect(screen.queryByRole('button', { name: 'Check this label' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete this check' })).not.toBeInTheDocument()
+  })
+
+  it('deletes only after a second yes', async () => {
+    const f = fakeApi({ [GET]: () => json(200, check()), 'DELETE /api/v1/labels/checks/k1': () => new Response(null, { status: 204 }) })
+    renderAt('/label-check/k1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete this check' }))
+    expect(calls(f, 'DELETE /api/v1/labels/checks/k1')).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Result' })).not.toBeInTheDocument())
+  })
+
+  it('draws a line from each number to its card', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    fakeApi({ [GET]: () => json(200, check()) })
+    renderAt('/label-check/k1')
+    await waitFor(() => expect(document.querySelectorAll('.label-lines path')).toHaveLength(2))
+  })
+
+  it('keeps the answers when the lines cannot be drawn', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => { throw new Error('no layout') })
+    fakeApi({ [GET]: () => json(200, check()) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByRole('heading', { name: '“eco-friendly”' })).toBeInTheDocument()
+    await waitFor(() => expect(measured).toHaveBeenCalled())
+    expect(document.querySelectorAll('.label-lines path')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Claim 1, go to its answer' })).toBeInTheDocument()
+  })
+})
+
+describe('label picture', () => {
+  const file = new File(['x'], 'tee.png', { type: 'image/png' })
+  /** Stands in for the browser's drawing, which jsdom does not have. */
+  function drawing(width: number, height: number, sizes: number[]) {
+    const bitmap = { width, height, close: vi.fn() }
+    const open = vi.fn(async () => bitmap)
+    vi.stubGlobal('createImageBitmap', open)
+    const drawn = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), drawImage: drawn } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done({ size: sizes.shift(), type: 'image/jpeg' } as Blob))
+    return { bitmap, open, drawn }
+  }
+
+  it('draws it again upright and small, and lets go of it', async () => {
+    const { bitmap, open, drawn } = drawing(4000, 3000, [1000])
+    expect((await preparePicture(file)).size).toBe(1000)
+    expect(open).toHaveBeenCalledWith(file, { imageOrientation: 'from-image' })
+    expect(drawn).toHaveBeenCalledWith(bitmap, 0, 0, 2000, 1500)
+    expect(bitmap.close).toHaveBeenCalled()
+  })
+
+  it('tries once more when it is too large, then says so', async () => {
+    drawing(100, 100, [6e6, 1000])
+    expect((await preparePicture(file)).size).toBe(1000)
+    drawing(100, 100, [6e6, 6e6])
+    await expect(preparePicture(file)).rejects.toThrow('too large to send')
+  })
+
+  it('says when a file is no picture, or far too large', async () => {
+    vi.stubGlobal('createImageBitmap', async () => { throw new Error('no') })
+    await expect(preparePicture(file)).rejects.toThrow('cannot open this picture')
+    await expect(preparePicture({ size: 26 * 1024 * 1024 } as File)).rejects.toThrow('larger than 25 MB')
+  })
+
+  it('shows the picture that was sent beside its own check only', async () => {
+    drawing(100, 100, [1000])
+    const [make, drop] = [vi.fn(() => 'blob:label'), vi.fn()]
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: make, revokeObjectURL: drop }))
+    vi.spyOn(FormData.prototype, 'append').mockImplementation(() => undefined)
+    const lines = [{ ...at('An eco-friendly staple.'), box: { left: 0.1, top: 0.2, width: 0.5, height: 0.1 } }]
+    fakeApi({ [POST]: () => json(202, check({ kind: 'Picture', state: 'Queued', answer: null })), [GET]: () => json(200, check({ kind: 'Picture', lines })) })
+    const page = renderAt('/label-check')
+    await userEvent.click(await screen.findByRole('button', { name: 'Label picture' }))
+    await userEvent.upload(screen.getByLabelText(/Picture of the label/), file)
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(await screen.findByRole('img', { name: 'Your label' })).toHaveAttribute('src', 'blob:label')
+    expect(screen.getByRole('button', { name: 'Claim 1, go to its answer' })).toBeInTheDocument()
+    // The second claim's line has no box: its card stays, without a way to the label.
+    expect(screen.queryByRole('button', { name: 'Claim 2, show it on the label' })).not.toBeInTheDocument()
+    page.unmount()
+
+    fakeApi({ 'GET /api/v1/labels/checks/k2': () => json(200, check({ id: 'k2', kind: 'Picture', lines })) })
+    renderAt('/label-check/k2')
+    expect(await screen.findByText(/We do not keep pictures/)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Your label' })).not.toBeInTheDocument()
+  })
+})
+
+describe('marks', () => {
+  const places = (...p: [number, number][]) => ({ places: p.map(([start, length]) => ({ start, length })) }) as LabelClaim
+
+  it('cuts overlapping, repeated and impossible places into pieces that hold every letter once', () => {
+    const pieces = piecesOf('eco cotton eco', [places([0, 10], [11, 3]), places([4, 6]), places([90, 5]), places()])
+    expect(pieces.map((p) => [p.text, p.claims, p.starts])).toEqual([['eco ', [0], [0]], ['cotton', [0, 1], [1]], [' ', [], []], ['eco', [0], []]])
+  })
+
+  it('puts a claim over two lines in both boxes, and its number on the first', () => {
+    const box = { left: 0, top: 0, width: 1, height: 0.1 }
+    const boxes = boxesOf([{ start: 0, length: 5, box }, { start: 6, length: 5, box: null }, { start: 12, length: 5, box }], [places([3, 12]), places([13, 2])])
+    expect(boxes.map((b) => [b.claims, b.starts])).toEqual([[[0], [0]], [[0, 1], [1]]])
+  })
+})

@@ -1,0 +1,51 @@
+const MAX_FILE = 25 * 1024 * 1024
+const MAX_SENT = 5 * 1024 * 1024
+const MAX_SIDE = 2000
+
+/**
+ * The picture drawn again: upright, at most 2,000 pixels a side, as JPEG. This leaves out what a camera
+ * writes into a file, such as the place, and a phone's photo becomes small enough to send.
+ * Throws an Error whose message can be shown.
+ */
+export async function preparePicture(file: File): Promise<Blob> {
+  if (file.size > MAX_FILE) throw new Error('This picture is larger than 25 MB. Choose a smaller one.')
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    throw new Error('Your browser cannot open this picture. Choose a PNG, JPEG or WebP picture.')
+  }
+  const canvas = document.createElement('canvas')
+  try {
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const pen = canvas.getContext('2d')
+    if (!pen) throw new Error(NOT_READY)
+    pen.fillStyle = '#fff' // JPEG has no see-through parts; without this they turn black
+    pen.fillRect(0, 0, canvas.width, canvas.height)
+    pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.9, 0.7]) {
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality))
+      if (!blob) throw new Error(NOT_READY)
+      if (blob.size <= MAX_SENT) return blob
+    }
+    throw new Error('This picture is too large to send. Cut it down to the label and try again.')
+  } finally {
+    bitmap.close()
+    canvas.width = canvas.height = 0 // phones hold on to a canvas's memory otherwise
+  }
+}
+const NOT_READY = 'This picture could not be prepared. Try a smaller one.'
+
+/** The server keeps no picture, so the last one sent stays here, in this tab only, for its own check only. */
+let kept: { id: string; url: string } | null = null
+export const pictureOf = (id: string) => (kept?.id === id ? kept.url : null)
+export function keepPicture(id: string, picture: Blob) {
+  forgetPicture()
+  kept = { id, url: URL.createObjectURL(picture) }
+}
+export function forgetPicture() {
+  if (kept) URL.revokeObjectURL(kept.url)
+  kept = null
+}

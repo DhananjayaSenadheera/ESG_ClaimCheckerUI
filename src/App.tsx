@@ -16,6 +16,7 @@ const CompanyPage = pageFile(() => import('./pages/CompanyPage').then((m) => m.C
 const Compare = pageFile(() => import('./pages/Compare').then((m) => m.Compare))
 const Evidence = pageFile(() => import('./pages/Evidence').then((m) => m.Evidence))
 const Home = pageFile(() => import('./pages/Home').then((m) => m.Home))
+const LabelCheck = pageFile(() => import('./pages/LabelCheck').then((m) => m.LabelCheck))
 const NotFound = pageFile(() => import('./pages/NotFound').then((m) => m.NotFound))
 const RuleSets = pageFile(() => import('./pages/RuleSets').then((m) => m.RuleSets))
 const Settings = pageFile(() => import('./pages/Settings').then((m) => m.Settings))
@@ -36,6 +37,7 @@ export default function App() {
       <Route path="/companies" element={page('Companies', <Companies />)} />
       <Route path="/companies/:id" element={page('Company', <CompanyPage />)} />
       {features.esgScore && <Route path="/companies/:id/esg" element={page('ESG score', <CompanyEsg />)} />}
+      <Route path="/label-check/:id?" element={page('Label check', <LabelCheck />)} />
       <Route path="/checks" element={page('Checks', <Checks />)} />
       <Route path="/compare" element={page('Compare', <Compare />)} />
       <Route path="/checks/:id" element={page('Check', <CheckPage />, true)} />

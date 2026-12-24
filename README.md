@@ -15,6 +15,10 @@ npm run dev
 
 The top bar shows whether the API is reachable.
 
+## Label check
+
+`/label-check` checks the green claims on a clothing label: pasted words, a product page link or a picture. A picture is drawn again in the browser before it is sent (upright, smaller, without the place and camera data in the file). The server keeps no picture, so after a reload the page shows the words that were read. The lines between the label and the answers are decoration: without them, on small screens for example, the numbers join the two.
+
 ## Docker
 
 `Dockerfile` builds the app and serves it with nginx (non-root, port 8080). nginx forwards `/api` and `/health` to the `api` container and allows 50 MB uploads. The stack that runs it lives in the API repo: `deploy/local/docker-compose.yml`, at http://localhost:8088.

@@ -14,13 +14,14 @@ const FALLBACK: Record<number, string> = {
 /** It was done, so doing it again could do it twice. */
 const CUT_OFF = 'The server did this, but its answer was cut off. Reload the page before you try again.'
 
-export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; form?: FormData } = {}): Promise<ApiResult<T>> {
+export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal } = {}): Promise<ApiResult<T>> {
   let res: Response
   let json: unknown = undefined
   try {
     res = await fetch(path, {
       method: init.method ?? 'GET',
       credentials: 'same-origin',
+      signal: init.signal,
       // A form (file upload) sets its own multipart content type.
       headers: init.body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),

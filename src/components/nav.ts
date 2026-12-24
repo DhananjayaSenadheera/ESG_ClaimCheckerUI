@@ -1,6 +1,7 @@
 /** Sidebar sections, in order. `d` is the icon path. */
 export const NAV = [
   { to: '/', label: 'Home', d: 'M3 11l9-8 9 8M5 10v10h14V10' },
+  { to: '/label-check', label: 'Label check', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
   { to: '/checks', label: 'Checks', d: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9' },
   { to: '/compare', label: 'Compare', d: 'M8 3v18M16 3v18M3 8h5M16 8h5M3 16h5M16 16h5' },
   { to: '/companies', label: 'Companies', d: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1' },
