@@ -750,6 +750,16 @@ section[aria-label='Controversies'] > .dt-wrap { margin-bottom: 24px; }
 a.rs-tag:hover { text-decoration: underline; }
 .rs-title { border-left: 4px solid var(--set); padding-left: 10px; scroll-margin-top: 16px; }
 
+/* Lines that join two things: dots that flow to an arrow head (FlowLine). */
+.flow-under { fill: none; stroke: none; }
+.flow-dots { fill: none; stroke: var(--flow); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 8; animation: flow-on .8s linear infinite; }
+.flow-tip { fill: var(--flow); }
+.flow-draw { fill: none; stroke: #fff; stroke-width: 16; stroke-dasharray: 1; stroke-dashoffset: 1; animation: flow-draw 1s ease-in-out forwards; } /* a mask: white is what shows */
+.still .flow-dots { animation-play-state: paused; }
+@keyframes flow-on { to { stroke-dashoffset: -9; } } /* one dot and its gap, towards the arrow head */
+@keyframes flow-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .flow-dots { animation: none; } .flow-draw { animation: none; stroke-dashoffset: 0; } .flow-still { display: none; } }
+
 /* Proof trail: from a claim to its evidence. The page is always white, so these colours do not follow the theme there. */
 .t-Supports { --trail: #2f6b4f; }
 .t-Partial { --trail: #85601a; }
@@ -767,14 +777,80 @@ button.trail-stop:hover { border-color: var(--line-strong); }
 .trail-stop.t-Contradicts { --trail: var(--bad); }
 .trail-stop[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
 .trail-stop.outside { border-style: dashed; color: var(--text-muted); }
+.trail-lines > g { --flow: var(--trail); }
+.trail-lines .flow-under { stroke: rgb(255 255 255 / .7); stroke-width: 7; stroke-linecap: round; } /* so the dots stand out on printed text */
+.trail-lines .flow-tip { stroke: #fff; stroke-width: 1.5; paint-order: stroke; }
 .trail-lines { position: absolute; inset: 0; pointer-events: none; }
-.trail-lines path { fill: none; stroke: var(--trail); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trail-draw .9s ease-in-out forwards; }
 .trail-box { position: absolute; pointer-events: none; border: 2px solid var(--trail, #6d5bd0); border-radius: 4px; background: color-mix(in srgb, var(--trail, #6d5bd0) 10%, transparent); }
 .trail-label { position: absolute; right: -2px; bottom: 100%; padding: 1px 6px; border-radius: 4px 4px 0 0; font-size: 11px; font-weight: 600; white-space: nowrap; color: #fff; background: var(--trail); }
+.trail-label.under { bottom: auto; top: 100%; border-radius: 0 0 4px 4px; }
 .trail-away { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -8px 0 12px; }
 .trail-tag { border: 0; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 600; color: #fff; background: var(--trail, #6d5bd0); cursor: pointer; }
 .trail-tag:focus-visible, .trail-stop:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .claim-marker[class*='t-'], .claim-marker[class*='t-']::after { border-color: var(--trail); }
 @media (max-width: 600px) { .trail-stops { flex-basis: 100%; } }
-@keyframes trail-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .trail-lines path { animation: none; stroke-dashoffset: 0; } }
+
+/* Label check */
+.label-form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.label-form textarea { min-height: 110px; resize: vertical; }
+.label-kinds { display: flex; flex-wrap: wrap; gap: 10px; }
+.label-kinds .btn.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.label-send { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.label-send .field { flex: 0 1 200px; }
+.label-instant p { margin: 0 0 4px; }
+.label-deleted { margin: 0; }
+.label-deleted:not(:empty) { margin: 16px 0; }
+.label-wait { padding: 18px; }
+.label-wait p { margin: 0 0 4px; }
+.label-result > * { margin-bottom: 16px; }
+.label-address { overflow-wrap: anywhere; }
+.label-warning { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); }
+.tone-warn { --tone: var(--warn); --tone-bg: var(--warn-bg); }
+.tone-bad { --tone: var(--bad); --tone-bg: var(--bad-bg); }
+.label-joined { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px 72px; align-items: start; }
+.label-pane { position: sticky; top: 76px; max-height: calc(100dvh - 100px); overflow: auto; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--pane-bg); }
+.label-pane:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.label-pane > .form-hint { margin-bottom: 12px; }
+.label-text { margin: 0; padding: 20px; border-radius: 8px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2; }
+.label-text mark { padding: 2px 0; color: var(--text); background: var(--tone-bg); border-bottom: 2px solid var(--tone); }
+.label-text mark.active { outline: 2px solid var(--tone); }
+/* The numbers stand beside the words, so they need room at the right edge too. */
+.label-picture { position: relative; width: fit-content; margin-right: 34px; }
+.label-picture img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+.label-box { position: absolute; outline: 2px solid var(--tone); outline-offset: 4px; border-radius: 2px; } /* the places are approximate, so with some room */
+.label-box.active { outline-width: 4px; }
+.label-ns { position: absolute; left: calc(100% + 6px); top: 50%; display: flex; flex-wrap: wrap; gap: 2px; transform: translateY(-50%); }
+.label-n { display: inline-grid; place-items: center; flex: none; min-width: 24px; height: 24px; margin: 0 4px 0 0; padding: 0 5px; border: 0; border-radius: 12px; font: 600 12px/1 var(--font-sans); color: var(--surface); background: var(--tone); }
+.label-ns .label-n { margin: 0; }
+button.label-n { cursor: pointer; scroll-margin: 80px; }
+button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.label-words { margin-top: 12px; }
+.label-words summary { cursor: pointer; }
+.label-words p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.label-answers ol { display: flex; flex-direction: column; gap: 16px; margin: 0 0 16px; padding: 0; list-style: none; }
+.label-answers > .form-hint { margin-bottom: 12px; }
+.label-answers h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.label-card { padding: 16px 18px; scroll-margin: 80px; }
+.label-card.active, .label-card:focus { outline: 2px solid var(--tone); }
+.label-card-head { display: flex; gap: 10px; align-items: center; }
+.label-card-head h2 { flex: 1; }
+.label-reason { margin-top: 12px; }
+.label-reason p, .label-proof { margin: 0 0 6px; }
+.label-proof { margin-top: 12px; }
+.label-safer { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.label-unsure { padding: 16px 18px; margin-bottom: 16px; }
+.label-unsure ul { margin: 8px 0 0; padding-left: 18px; }
+.label-delete { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.label-lines > g { --flow: var(--tone); }
+.label-lines { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.label-still { grid-column: 1 / -1; justify-self: end; }
+@media (max-width: 1100px) { .label-joined { column-gap: 48px; } }
+@media (max-width: 900px) {
+  .label-joined { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .label-pane { position: static; max-height: 60dvh; padding: 16px; }
+  .label-lines, .label-still { display: none; }
+  .label-card-head { flex-wrap: wrap; }
+}
+@media (max-width: 640px) { .label-form textarea { font-size: 16px; } .label-send > * { flex: 1 1 100%; } }
+
+.label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'] { opacity: .6; cursor: default; }

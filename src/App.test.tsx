@@ -41,7 +41,7 @@ describe('shell (signed in)', () => {
   it('shows every main section and who is signed in', async () => {
     fakeApi(signedIn)
     renderAt('/')
-    for (const label of ['Home', 'Checks', 'Companies', 'Evidence', 'Rule sets', 'Sign-off', 'Settings']) {
+    for (const label of ['Home', 'Label check', 'Checks', 'Companies', 'Evidence', 'Rule sets', 'Sign-off', 'Settings']) {
       expect(await screen.findByRole('link', { name: label })).toBeInTheDocument()
     }
     expect(screen.getByText('ana@example.test')).toBeInTheDocument()

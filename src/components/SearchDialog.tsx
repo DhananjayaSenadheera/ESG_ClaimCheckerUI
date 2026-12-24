@@ -60,7 +60,7 @@ export function SearchDialog() {
     ]
     const found = all.filter((h) => { const t = `${h.label} ${h.hint ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)) })
     const seen: Record<string, number> = {}
-    return found.filter((h) => (seen[h.group] = (seen[h.group] ?? 0) + 1) <= MAX_PER_GROUP)
+    return found.filter((h) => h.group === 'Pages' || (seen[h.group] = (seen[h.group] ?? 0) + 1) <= MAX_PER_GROUP)
   }, [query, companies, checks])
 
   const at = Math.min(active, Math.max(hits.length - 1, 0))

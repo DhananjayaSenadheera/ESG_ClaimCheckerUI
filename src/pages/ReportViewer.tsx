@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rankFixFirst, VERDICTS, type CheckView, type ClaimResult } from '../api/checks'
 import { useLoad } from '../api/companies'
+import { calm, type Flow } from '../components/flow'
+import { FlowLine } from '../components/FlowLine'
 import { Select } from '../components/Select'
 import { loadPdf, renderPage, type Pdf } from '../pdf'
 import { BandPills } from './FixFirst'
@@ -15,7 +17,6 @@ type Pin = { box: Placed; claim: ClaimResult; n: number | null; at: { x: number;
 const verdictLabel = (v: string) => VERDICTS.find((x) => x.verdict === v)?.label ?? v
 /** How long Play stays on each stop. */
 const STOP_MS = 3500
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]
 
 /** Pins sit just left of a quote's first line, and move down a little when they would cover another. */
@@ -79,6 +80,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
   // Before anything is opened, the pane shows number 1 of "Fix this first", marked.
   const claim = focus ? (focus.key ? check.claims.find((c) => c.key === focus.key) ?? null : null) : first?.claim ?? null
   const pin = claim ? pins.find((p) => p.claim.key === claim.key) ?? null : null
+  const [still, setStill] = useState(false) // the lines stay stopped from page to page
   const trail = useMemo(() => (claim && load.state === 'ready' ? trailOf(claim, pin?.box ?? null, load.data.evidence ?? []) : []), [claim, pin, load])
   const stop = trail.find((s) => s.evidence === (focus?.evidence ?? null)) ?? null
   const page = stop?.box?.page ?? focus?.page ?? first?.box.page ?? 1
@@ -134,6 +136,9 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
   }, [pins])
   const zoomIndex = ZOOMS.indexOf(zoom)
   const go = (p: number) => onSelect(null, Math.min(Math.max(1, p), pageCount || 1))
+
+  const height = size ? Math.round(width * (size.height / size.width)) : 0
+  const lines = useMemo(() => linesOn(trail, page, width, height), [trail, page, width, height])
 
   return (
     <section className="viewer" aria-label="Report">
@@ -195,7 +200,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
             <button type="button" className="btn" onClick={() => window.location.reload()}>Try again</button>
           </div>
         )}
-        {load.state === 'ready' && size && <TrailAway stops={trail} page={page} onPick={goTo} />}
+        {load.state === 'ready' && size && <TrailAway stops={trail} page={page} onPick={goTo} still={still} onStill={lines.length > 0 ? () => setStill(!still) : null} />}
         {load.state === 'ready' && size && (
           <PageCanvas pdf={pdf} page={page} width={width} aspect={size.height / size.width}>
             {pins.filter((p) => p.box.page === page).map((p) => (
@@ -207,7 +212,7 @@ export function ReportViewer({ check, focus, onSelect }: { check: CheckView; foc
                 {p.n ?? ''}
               </button>
             ))}
-            <TrailOnPage key={`${claim?.key}-${page}`} stops={trail} current={stop} page={page} width={width} height={Math.round(width * (size.height / size.width))} />
+            <TrailOnPage key={`${claim?.key}-${page}`} stops={trail} lines={lines} current={stop} still={still} page={page} width={width} height={height} />
             {stop?.box && <span ref={marker} key={focus?.nonce} className={`claim-marker${stop.relation ? ` t-${stop.relation}` : ''}`} aria-hidden="true" style={place(stop.box)} />}
           </PageCanvas>
         )}
@@ -244,40 +249,57 @@ function Trail({ stops, current, playing, onPick, onPlay, onPause }: {
   )
 }
 
-/** The trail on the open page: a box round each stop, numbered as in the list, and a line drawn from the claim to its evidence. */
-function TrailOnPage({ stops, current, page, width, height }: { stops: Stop[]; current: Stop | null; page: number; width: number; height: number }) {
+type TrailLine = Flow & { evidence: number; relation: string }
+
+/** The lines on the open page. None on a page without the claim, or where the evidence is the claim's own words. */
+function linesOn(stops: Stop[], page: number, width: number, height: number): TrailLine[] {
+  const from = stops[0]?.box
+  if (from?.page !== page) return []
+  return stops.flatMap((s) => {
+    const line = s.relation && s.box?.page === page ? curve(from, s.box, width, height) : null
+    return line ? [{ ...line, evidence: s.evidence!, relation: s.relation! }] : []
+  })
+}
+
+/** The trail on the open page: a box round each stop, numbered as in the list, and dots that flow from the claim to its evidence. */
+function TrailOnPage({ stops, lines, current, still, page, width, height }: { stops: Stop[]; lines: TrailLine[]; current: Stop | null; still: boolean; page: number; width: number; height: number }) {
+  const [drawn, setDrawn] = useState<ReadonlySet<number>>(new Set())
+  // Once stopped, lines are simply there: moving them again does not draw them again.
+  const [stopped, setStopped] = useState(still)
+  if (still && !stopped) setStopped(true)
   const claim = stops.find((s) => s.evidence === null)
   if (!claim || stops.length === 1) return null
   const here = stops.filter((s) => s.box?.page === page)
-  const claimHere = claim.box?.page === page
+  // On a narrow box, the label above it would cover an arrow head that comes from above.
+  const hidesHead = (s: Stop) => s.box!.width * width < 220 && lines.some((l) => l.evidence === s.evidence && l.turn === 90)
   return (
     <>
-      {claimHere && (
-        <svg className="trail-lines" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-          {here.filter((s) => s.relation).map((s, i) => {
-            const d = curve(claim.box!, s.box!, width, height)
-            return d && <path key={s.evidence} d={d} pathLength={1} className={`t-${s.relation}`} style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
-          })}
+      {lines.length > 0 && (
+        <svg className={`trail-lines${still ? ' still' : ''}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          {lines.map((l, i) => (
+            <FlowLine key={l.evidence} line={l} className={`t-${l.relation}`} delay={0.3 + i * 0.35}
+              covered={!stopped && !calm() && !drawn.has(l.evidence)} onDrawn={() => setDrawn((x) => new Set(x).add(l.evidence))} />
+          ))}
         </svg>
       )}
       {here.map((s) => (
         <span key={s.evidence ?? 'claim'} className={`trail-box${s.relation ? ` t-${s.relation}` : ''}`} aria-hidden="true" style={place(s.box!)}>
-          {s.relation && <span className="trail-label">{s.evidence! + 1}{s === current ? ` ${stopName(s)}` : ''}</span>}
+          {s.relation && <span className={`trail-label${hidesHead(s) ? ' under' : ''}`}>{s.evidence! + 1}{s === current ? ` ${stopName(s)}` : ''}</span>}
         </span>
       ))}
     </>
   )
 }
 
-/** Where the trail goes on: from the claim's page, each other page with evidence; from an evidence page, back to the claim. */
-function TrailAway({ stops, page, onPick }: { stops: Stop[]; page: number; onPick: (s: Stop) => void }) {
+/** Where the trail goes on: from the claim's page, each other page with evidence; from an evidence page, back to the claim. Also stops the lines on this page. */
+function TrailAway({ stops, page, onPick, still, onStill }: { stops: Stop[]; page: number; onPick: (s: Stop) => void; still: boolean; onStill: (() => void) | null }) {
   if (stops.length < 2) return null
   const [claim, ...evidence] = stops
   const away = claim.page === page ? evidence.filter((s) => s.page !== null && s.page !== page) : [claim]
   const pages = [...new Set(away.map((s) => s.page!))].sort((a, b) => a - b)
-  if (pages.length === 0) return null
+  if (pages.length === 0 && !onStill) return null
   return (
-    <div className="trail-away" role="group" aria-label="The trail on other pages">
+    <div className="trail-away">
       {pages.map((p) => {
         const there = away.filter((s) => s.page === p)
         const same = there.every((s) => s.relation === there[0].relation)
@@ -287,6 +309,7 @@ function TrailAway({ stops, page, onPick }: { stops: Stop[]; page: number; onPic
           </button>
         )
       })}
+      {onStill && <button type="button" className="btn small flow-still" onClick={onStill}>{still ? 'Move the lines' : 'Stop the lines'}</button>}
     </div>
   )
 }
