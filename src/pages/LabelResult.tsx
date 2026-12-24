@@ -6,13 +6,16 @@ import { boxesOf, piecesOf, wordsAt } from './labelMarks'
 import { forgetPicture } from './labelPicture'
 import { calm, TIP, type Flow } from '../components/flow'
 import { FlowLine } from '../components/FlowLine'
+import { SignInAgain } from './SignInAgain'
 
 const ANSWER = { SayItThisWay: { label: 'Say it this way', tone: 'warn' }, DontSayItYet: { label: 'Don’t say it yet', tone: 'bad' } } as const
 const SOLD_IN = { Uk: 'the UK', Eu: 'the EU', Both: 'the UK and the EU' }
 const toneOf = (c: LabelClaim) => ANSWER[c.answer]?.tone ?? 'bad'
+/** Where claims share words, the strictest answer gives the colour. */
+const worstOf = (claims: LabelClaim[], here: number[]) => (here.some((i) => toneOf(claims[i]) === 'bad') ? 'bad' : 'warn')
 
 /** A finished check: the label on the left, a card for each claim on the right, and lines that join them. */
-type Props = { view: LabelCheckView; picture: string | null; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: () => void }
+type Props = { view: LabelCheckView; picture: string | null; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: (id: string) => void }
 
 export function LabelResult({ view, picture, editor, again, begin, onDeleted }: Props) {
   const { answer, text } = view
@@ -37,6 +40,7 @@ function Failed({ view, editor, again, begin }: Pick<Props, 'view' | 'editor' | 
   const go = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [ended, setEnded] = useState(false)
   async function retry(text: string) {
     if (busy) return
     setBusy(true)
@@ -44,13 +48,14 @@ function Failed({ view, editor, again, begin }: Pick<Props, 'view' | 'editor' | 
     const res = await startLabelCheck({ text }, view.market, mine.signal)
     setBusy(false)
     if (mine.signal.aborted) return
-    if (!res.ok) return setError(res.error)
+    if (!res.ok) { setEnded(res.status === 401); return setError(res.error) }
     again()
     void go(`/label-check/${res.data.id}`, { replace: res.data.id === view.id }) // the same label keeps its address
   }
   return (
     <div className="label-failed">
       <p className="form-error" role="alert">{error ?? view.problem?.message ?? 'This check could not be finished.'}</p>
+      {ended && <SignInAgain />}
       {editor && (view.kind === 'Text' && view.text
         ? <button type="button" className="btn" aria-disabled={busy} onClick={() => void retry(view.text!)}>{busy ? 'Sending…' : 'Try again'}</button>
         : <p className="form-hint">To try again, send the {view.kind === 'Page' ? 'link' : view.kind === 'Picture' ? 'picture' : 'text'} above once more.</p>)}
@@ -92,7 +97,7 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
           <div className="label-picture">
             <img src={picture} alt="Your label" />
             {boxes.map((b, i) => (
-              <span key={i} className={`label-box tone-${toneOf(claims[b.claims[0]])}${active !== null && b.claims.includes(active) ? ' active' : ''}`}
+              <span key={i} className={`label-box tone-${worstOf(claims, b.claims)}${active !== null && b.claims.includes(active) ? ' active' : ''}`}
                 style={{ left: `${b.box.left * 100}%`, top: `${b.box.top * 100}%`, width: `${b.box.width * 100}%`, height: `${b.box.height * 100}%` }}>
                 {b.starts.length > 0 && <span className="label-ns">{b.starts.map(number)}</span>}
               </span>
@@ -103,7 +108,7 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
             {pieces.map((p) => (
               <span key={p.at}>
                 {p.starts.map(number)}
-                {p.claims.length ? <mark data-last={/^\s*(\n|$)/.test(text.slice(p.at + p.text.length)) || undefined} className={`tone-${toneOf(claims[p.claims[0]])}${active !== null && p.claims.includes(active) ? ' active' : ''}`}>{p.text}</mark> : p.text}
+                {p.claims.length ? <mark data-last={/^\s*(\n|$)/.test(text.slice(p.at + p.text.length)) || undefined} className={`tone-${worstOf(claims, p.claims)}${active !== null && p.claims.includes(active) ? ' active' : ''}`}>{p.text}</mark> : p.text}
               </span>
             ))}
           </p>
@@ -111,7 +116,7 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
         {picture && <details className="label-words"><summary>The words we read on it</summary><p>{text}</p></details>}
       </div>
       <div className="label-answers">
-        {claims.length === 0 && <div className="empty">We found no green claims in these words. That does not mean that the label follows the rules.</div>}
+        {claims.length === 0 && <div className="empty">{answer.notSure.length || answer.leftOut || answer.notListed ? 'We could not confirm any claim, but something may be there. Read the notes below.' : 'We found no green claims in these words. That does not mean that the label follows the rules.'}</div>}
         <ol>
           {claims.map((c, i) => (
             <li key={i} data-card={i} tabIndex={-1} className={`card label-card tone-${toneOf(c)}${active === i ? ' active' : ''}`}>
@@ -179,21 +184,23 @@ function Rest({ answer }: { answer: LabelAnswer }) {
   )
 }
 
-function Delete({ id, onDeleted }: { id: string; onDeleted: () => void }) {
+function Delete({ id, onDeleted }: { id: string; onDeleted: (id: string) => void }) {
   const mounted = useMounted()
   const first = useRef<HTMLButtonElement>(null)
   const asked = useRef(false)
   const [step, setStep] = useState<'no' | 'sure' | 'busy'>('no')
   const [error, setError] = useState<string | null>(null)
+  const [ended, setEnded] = useState(false)
   // The pressed button is gone after each step, so the keyboard goes to the safe one in its place.
   useEffect(() => { if (asked.current && step !== 'busy') first.current?.focus() }, [step])
   async function remove() {
     setStep('busy')
     const res = await deleteLabelCheck(id)
-    if (res.ok || res.status === 404) forgetPicture(id)
+    if (res.ok || res.status === 404) { forgetPicture(id); return onDeleted(id) }
     if (!mounted.current) return
-    if (!res.ok && res.status !== 404) { setError(res.error); return setStep('no') }
-    onDeleted()
+    setError(res.error)
+    setEnded(res.status === 401)
+    setStep('no')
   }
   return (
     <div className="label-delete">
@@ -201,6 +208,7 @@ function Delete({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         ? <button ref={first} type="button" className="btn small" onClick={() => { asked.current = true; setError(null); setStep('sure') }}>Delete this check</button>
         : <><span id="label-delete-ask">Delete it for everyone in your workspace?</span><button type="button" className="btn small" aria-describedby="label-delete-ask" disabled={step === 'busy'} onClick={() => void remove()}>Yes, delete</button><button ref={first} type="button" className="btn small" aria-describedby="label-delete-ask" disabled={step === 'busy'} onClick={() => setStep('no')}>Keep it</button></>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {error && ended && <SignInAgain />}
     </div>
   )
 }

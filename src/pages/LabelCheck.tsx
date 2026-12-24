@@ -8,6 +8,7 @@ import { Loading } from '../components/Loading'
 import { Select } from '../components/Select'
 import { keepPicture, pictureOf, preparePicture } from './labelPicture'
 import { LabelResult } from './LabelResult'
+import { SignInAgain } from './SignInAgain'
 
 const KINDS = [{ kind: 'text', label: 'Paste text' }, { kind: 'url', label: 'Page link' }, { kind: 'picture', label: 'Label picture' }] as const
 type Kind = (typeof KINDS)[number]['kind']
@@ -16,36 +17,49 @@ const MARKETS = [{ value: 'Both', label: 'UK and EU' }, { value: 'Uk', label: 'U
 /** Checks the green claims on one label: its words, a product page or a picture. The answer has its own address. */
 export function LabelCheck() {
   const { id } = useParams()
-  const { session, refresh } = useSession()
+  const { session } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [round, setRound] = useState(0)
-  const [deleted, setDeleted] = useState(false)
+  const [deleted, setDeleted] = useState<string | null>(null)
+  if (id && deleted && id !== deleted) setDeleted(null) // another check is open now
   const heading = useRef<HTMLHeadingElement>(null)
   const go = useNavigate()
   const keepSending = useRef(false) // deleting an old check must not stop a new one on its way
-  const onDeleted = () => { keepSending.current = true; setDeleted(true); void go('/label-check'); heading.current?.focus() }
+  const open = useRef<string | undefined>(undefined)
+  useEffect(() => { open.current = id; return () => { open.current = undefined } }, [id])
+  // A slow delete can end after the person went elsewhere, or came back to the same check: only the page of a deleted check is left.
+  const onDeleted = (gone: string) => {
+    if (open.current !== gone) return
+    keepSending.current = true
+    setDeleted(gone)
+    void go('/label-check')
+    heading.current?.focus()
+  }
   // One sending at a time, from the form or from Try again: the newer one wins, so an older answer never moves the person.
   const sending = useRef<AbortController | null>(null)
   const begin = () => { sending.current?.abort(); return (sending.current = new AbortController()) }
   useEffect(() => () => {
-    if (!keepSending.current) sending.current?.abort()
+    if (!keepSending.current) sending.current?.abort(LEFT)
     keepSending.current = false
   }, [id])
-  const again = () => { setDeleted(false); setRound((r) => r + 1) }
+  const again = () => { setDeleted(null); setRound((r) => r + 1) }
   // The pressed button goes away, so the keyboard needs another place.
   const lookAgain = () => { again(); heading.current?.focus() }
   return (
     <>
       <h1 className="title" ref={heading} tabIndex={-1}>Label check</h1>
       <p className="lead">Paste the words, add a product page link, or upload your label. Every green claim gets a clear answer.</p>
-      {editor ? <LabelForm id={id} begin={begin} onSent={again} signIn={refresh} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
+      {editor ? <LabelForm id={id} begin={begin} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
       <p role="status" className="label-deleted">{deleted && !id && 'The check was deleted.'}</p>
-      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} signIn={refresh} />}
+      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} />}
     </>
   )
 }
 
-function LabelForm({ id, begin, onSent, signIn }: { id?: string; begin: () => AbortController; onSent: () => void; signIn: () => Promise<void> }) {
+/** Why a sending was stopped: the person opened another check, so its answer must not move them. */
+const LEFT = 'left'
+
+function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortController; onSent: () => void }) {
   const go = useNavigate()
   const [kind, setKind] = useState<Kind>('text')
   const [market, setMarket] = useState<Market>('Both')
@@ -68,7 +82,10 @@ function LabelForm({ id, begin, onSent, signIn }: { id?: string; begin: () => Ab
     try {
       const input: LabelInput = kind === 'text' ? { text } : kind === 'url' ? { url: url.trim() } : { picture: await preparePicture(file!) }
       const res = await startLabelCheck(input, market, mine.signal)
-      if (mine.signal.aborted) return
+      if (mine.signal.aborted) {
+        if (mine.signal.reason === LEFT) setError('Sending stopped because you opened another page. Send the label again if you still need it.')
+        return
+      }
       if (!res.ok) { setEnded(res.status === 401); return setError(res.error) }
       if ('picture' in input) keepPicture(res.data.id, input.picture)
       onSent()
@@ -103,8 +120,7 @@ function LabelForm({ id, begin, onSent, signIn }: { id?: string; begin: () => Ab
         <button type="submit" className="btn primary" aria-disabled={busy}>{busy ? 'Sending…' : 'Check this label'}</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {/* Not by itself: signing in leaves this page, so the person can copy the words first. */}
-      {error && ended && <div><button type="button" className="btn" onClick={() => void signIn()}>Sign in</button></div>}
+      {error && ended && <SignInAgain />}
     </form>
   )
 }
@@ -174,22 +190,22 @@ function useLabelCheck(id: string): Seen {
   return seen
 }
 
-type One = { id: string; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: () => void; signIn: () => Promise<void> }
+type One = { id: string; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: (id: string) => void }
 
-function OneCheck({ id, editor, again, begin, onDeleted, signIn }: One) {
+function OneCheck({ id, editor, again, begin, onDeleted }: One) {
   const seen = useLabelCheck(id)
   const { view } = seen
   const n = view?.state === 'Done' ? view.answer?.claims.length : undefined
   const partial = view?.textCut || view?.answer?.notListed || view?.answer?.notSure.length || view?.answer?.leftOut
   // One region that is there from the start: screen readers often miss one that arrives together with its words.
   const said = !view || seen.stopped ? '' : n !== undefined ? `The check is done. ${n} ${n === 1 ? 'claim' : 'claims'} listed.${partial ? ' Not everything could be checked: read the notes with the result.' : ''}` : view.state === 'Failed' ? 'The check could not be finished.' : waiting(view.state)
-  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} begin={begin} onDeleted={onDeleted} signIn={signIn} /></>
+  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} begin={begin} onDeleted={onDeleted} /></>
 }
 
 const waiting = (state: LabelCheckView['state']) => (state === 'Queued' ? 'Waiting for its turn…' : 'Reading the label and checking each claim…')
 
-function CheckBody({ view, stopped, ended, id, editor, again, begin, onDeleted, signIn }: One & Seen) {
-  if (stopped) return <div className="empty" role="alert"><p>{stopped}</p><button type="button" className="btn" onClick={ended ? () => void signIn() : again}>{ended ? 'Sign in' : 'Look again'}</button></div>
+function CheckBody({ view, stopped, ended, id, editor, again, begin, onDeleted }: One & Seen) {
+  if (stopped) return <div className="empty" role="alert"><p>{stopped}</p>{ended && <SignInAgain />}<button type="button" className="btn" onClick={again}>Look again</button></div>
   if (!view) return <Loading label="Opening the check" />
   if (view.state === 'Queued' || view.state === 'Running') {
     return (

@@ -147,16 +147,14 @@ describe('label check', () => {
     expect(calls(f, GET)).toHaveLength(1)
   })
 
-  it('offers to sign in when the session has ended, and keeps the words until then', async () => {
-    let ended = false
-    fakeApi({ [WORDING]: noWords, [POST]: () => { ended = true; return json(401) }, 'GET /api/v1/me': () => (ended ? json(401) : json(200, { email: 'me@example.test', roles: ['Analyst'] })) })
+  it('offers to sign in elsewhere when the session has ended, and keeps the words', async () => {
+    fakeApi({ [WORDING]: noWords, [POST]: () => json(401) })
     renderAt('/label-check')
     await userEvent.type(await screen.findByLabelText('Words on the label'), 'Green socks')
     await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in again.')
     expect(screen.getByLabelText('Words on the label')).toHaveValue('Green socks')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByLabelText(/password/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign in in a new tab' })).toHaveAttribute('target', '_blank')
   })
 
   it('does not stop a new sending when an old check is deleted meanwhile', async () => {
@@ -194,7 +192,8 @@ describe('label check', () => {
   it('never lets an empty or a partial answer look like a good one', async () => {
     fakeApi({ [GET]: () => json(200, check({ kind: 'Page', pageAddress: 'https://shop.example/tee', textCut: true, answer: { ...answer, claims: [], notSure: [{ words: 'bio cotton', place: null }], leftOut: 1, notListed: 2 } })) })
     renderAt('/label-check/k1')
-    expect(await screen.findByText(/That does not mean that the label follows the rules/)).toBeInTheDocument()
+    expect(await screen.findByText(/We could not confirm any claim, but something may be there/)).toBeInTheDocument()
+    expect(screen.queryByText(/We found no green claims/)).not.toBeInTheDocument()
     expect(screen.getByText(/Only the first part of this page was read/)).toBeInTheDocument()
     expect(screen.getByText('“bio cotton”')).toBeInTheDocument()
     expect(screen.getByText(/2 more claims did not fit/)).toBeInTheDocument()
@@ -348,6 +347,47 @@ describe('label check', () => {
     expect(await screen.findByText('The picture is too large. Send one of at most 5 MB.')).toBeInTheDocument()
   })
 
+  it('copies the safer wording, and says when it could not', async () => {
+    const user = userEvent.setup()
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no'))
+    fakeApi({ [GET]: () => json(200, check()) })
+    renderAt('/label-check/k1')
+    await user.click(await screen.findByRole('button', { name: 'Copy' }))
+    expect(write).toHaveBeenCalledWith('Say what is better, and by how much.')
+    await user.click(await screen.findByRole('button', { name: 'Copied' }))
+    expect(await screen.findByRole('button', { name: 'Not copied' })).toBeInTheDocument()
+  })
+
+  it('starts a line after the claim, ends it at its card, and leaves out numbers scrolled out of sight', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('.label-joined')) return rect(100, 100, 1100, 700)
+      if (this.matches('[data-pane]')) return rect(100, 100, 500, 400)
+      if (this.matches('[data-sheet]')) return rect(110, 110, 480, 900)
+      if (this.matches('[data-mark="0"]')) return rect(120, 200, 140, 220)
+      if (this.matches('[data-mark="1"]')) return rect(120, 600, 140, 620) // below the pane's edge
+      if (this.matches('[data-card]')) return rect(600, 150, 1100, 300)
+      return rect(0, 0, 0, 0)
+    })
+    fakeApi({ [GET]: () => json(200, check()) })
+    renderAt('/label-check/k1')
+    await waitFor(() => expect(document.querySelectorAll('.flow-dots')).toHaveLength(1))
+    // From the sheet's edge, as other words follow, to 9 pixels before the head's point beside the first card.
+    expect(document.querySelector('.flow-dots')!.getAttribute('d')).toMatch(/^M 380 110 H 380 C .* 489 78$/)
+    expect(document.querySelector('.flow-tip')!.getAttribute('transform')).toBe('translate(498 78) rotate(0) scale(1)')
+  })
+
+  it('says that a sending stopped when another check is opened', async () => {
+    fakeApi({ [WORDING]: noWords, [GET]: () => json(200, check()), [POST]: (init) => new Promise((_, no) => init!.signal!.addEventListener('abort', () => no(new Error('aborted')))) })
+    render(<MemoryRouter initialEntries={['/label-check/k1']}><Link to="/label-check">Leave</Link><SessionProvider><App /></SessionProvider></MemoryRouter>)
+    await userEvent.type(await screen.findByLabelText('Words on the label'), 'Green socks')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Leave' }))
+    expect(await screen.findByText(/Sending stopped because you opened another page/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Words on the label')).toHaveValue('Green socks')
+  })
+
   it('draws a line from each number to its card', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     fakeApi({ [GET]: () => json(200, check()) })
@@ -395,22 +435,31 @@ describe('label check', () => {
 describe('label picture', () => {
   const file = new File(['x'], 'tee.png', { type: 'image/png' })
   /** Stands in for the browser's drawing, which jsdom does not have. */
-  function drawing(width: number, height: number, sizes: number[]) {
+  function drawing(width: number, height: number, sizes: number[], pixel = [0, 0, 0, 255]) {
     const bitmap = { width, height, close: vi.fn() }
     const open = vi.fn(async () => bitmap)
     vi.stubGlobal('createImageBitmap', open)
     const drawn = vi.fn()
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), drawImage: drawn } as never)
+    const pen = { fillStyle: '', fillRect: vi.fn(), drawImage: drawn, getImageData: () => ({ data: [...pixel, ...pixel] }) }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never)
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done({ size: sizes.shift(), type: 'image/jpeg' } as Blob))
-    return { bitmap, open, drawn }
+    return { bitmap, open, drawn, pen }
   }
 
   it('draws it again upright and small, and lets go of it', async () => {
     const { bitmap, open, drawn } = drawing(4000, 3000, [1000])
     expect((await preparePicture(file)).size).toBe(1000)
     expect(open).toHaveBeenCalledWith(file, { imageOrientation: 'from-image' })
-    expect(drawn).toHaveBeenCalledWith(bitmap, 0, 0, 2000, 1500)
+    expect(drawn).toHaveBeenCalledWith(bitmap, 0, 0, 2576, 1932)
     expect(bitmap.close).toHaveBeenCalled()
+  })
+
+  it('puts light artwork without a background on a dark one, so white letters stay readable', async () => {
+    const on = async (pixel: number[], type = 'image/png') => { const { pen } = drawing(10, 10, [1000], pixel); await preparePicture(new File(['x'], 'a', { type })); return pen.fillStyle }
+    expect(await on([255, 255, 255, 120])).toBe('#333')
+    expect(await on([255, 255, 255, 255])).toBe('#fff') // white, but not see-through
+    expect(await on([20, 20, 20, 120])).toBe('#fff')
+    expect(await on([255, 255, 255, 120], 'image/jpeg')).toBe('#fff')
   })
 
   it('tries once more when it is too large, then says so', async () => {
@@ -430,9 +479,9 @@ describe('label picture', () => {
     drawing(100, 100, [1000])
     const [make, drop] = [vi.fn(() => 'blob:label'), vi.fn()]
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: make, revokeObjectURL: drop }))
-    vi.spyOn(FormData.prototype, 'append').mockImplementation(() => undefined)
+    const part = vi.spyOn(FormData.prototype, 'append').mockImplementation(() => undefined)
     const lines = [{ ...at('An eco-friendly staple.'), box: { left: 0.1, top: 0.2, width: 0.5, height: 0.1 } }]
-    fakeApi({ [POST]: () => json(202, check({ kind: 'Picture', state: 'Queued', answer: null })), [GET]: () => json(200, check({ kind: 'Picture', lines })) })
+    fakeApi({ 'POST /api/v1/auth/sign-out': () => new Response(null, { status: 204 }), [POST]: () => json(202, check({ kind: 'Picture', state: 'Queued', answer: null })), [GET]: () => json(200, check({ kind: 'Picture', lines })) })
     const page = renderAt('/label-check')
     await userEvent.click(await screen.findByRole('button', { name: 'Label picture' }))
     await userEvent.upload(screen.getByLabelText(/Picture of the label/), file)
@@ -443,8 +492,12 @@ describe('label picture', () => {
     // The second claim's line has no box: its card stays, without a way to the label.
     expect(screen.queryByRole('button', { name: 'Claim 2, show it on the label' })).not.toBeInTheDocument()
     expect(screen.getByText('The words we read on it')).toBeInTheDocument()
+    expect(part.mock.calls.map(([name]) => name).sort()).toEqual(['market', 'picture']) // the names the server reads
+    expect(part).toHaveBeenCalledWith('market', 'Both')
+    expect(drop).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(drop).toHaveBeenCalledWith('blob:label')) // gone with the session, not only with the page
     page.unmount()
-    expect(drop).toHaveBeenCalledWith('blob:label') // gone with the session
 
     fakeApi({ 'GET /api/v1/labels/checks/k2': () => json(200, check({ id: 'k2', kind: 'Picture', lines })) })
     renderAt('/label-check/k2')

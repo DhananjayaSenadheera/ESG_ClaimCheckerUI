@@ -1,9 +1,9 @@
 const MAX_FILE = 25 * 1024 * 1024
 const MAX_SENT = 5 * 1024 * 1024
-const MAX_SIDE = 2000
+const MAX_SIDE = 2576 // the server's own limit for what Claude can see
 
 /**
- * The picture drawn again: upright, at most 2,000 pixels a side, as JPEG. This leaves out what a camera
+ * The picture drawn again: upright, at most 2,576 pixels a side, as JPEG. This leaves out what a camera
  * writes into a file, such as the place, and a phone's photo becomes small enough to send.
  * Throws an Error whose message can be shown.
  */
@@ -22,7 +22,7 @@ export async function preparePicture(file: File): Promise<Blob> {
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const pen = canvas.getContext('2d')
     if (!pen) throw new Error(NOT_READY)
-    pen.fillStyle = '#fff' // JPEG has no see-through parts; without this they turn black
+    pen.fillStyle = backdropFor(file, bitmap) // JPEG has no see-through parts; without this they turn black
     pen.fillRect(0, 0, canvas.width, canvas.height)
     pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     for (const quality of [0.9, 0.7]) {
@@ -36,6 +36,26 @@ export async function preparePicture(file: File): Promise<Blob> {
     canvas.width = canvas.height = 0 // phones hold on to a canvas's memory otherwise
   }
 }
+
+/** White, but dark behind light artwork on a see-through background: white letters on white would be gone. */
+function backdropFor(file: File, bitmap: ImageBitmap): string {
+  if (file.type === 'image/jpeg') return '#fff'
+  const small = document.createElement('canvas')
+  small.width = small.height = 64
+  const pen = small.getContext('2d')
+  if (!pen) return '#fff'
+  pen.drawImage(bitmap, 0, 0, 64, 64)
+  const { data } = pen.getImageData(0, 0, 64, 64)
+  let [ink, light, seeThrough] = [0, 0, false]
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3]
+    if (alpha < 250) seeThrough = true
+    ink += alpha
+    light += alpha * (0.3 * data[i] + 0.6 * data[i + 1] + 0.1 * data[i + 2])
+  }
+  return seeThrough && ink > 0 && light / ink > 200 ? '#333' : '#fff'
+}
+
 const NOT_READY = 'This picture could not be prepared. Try a smaller one.'
 
 /** The server keeps no picture, so the last one sent stays here, in this tab only, for its own check only. */
