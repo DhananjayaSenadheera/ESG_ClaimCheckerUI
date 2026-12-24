@@ -160,6 +160,7 @@ describe('label check', () => {
     expect(screen.getByText('“bio cotton”')).toBeInTheDocument()
     expect(screen.getByText(/2 more claims did not fit/)).toBeInTheDocument()
     expect(screen.getByText(/1 possible claim left out/)).toBeInTheDocument()
+    expect(screen.getByText(/Not everything could be checked/, SAID)).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'The label' })).getByText(/Quokka tee/)).toBeInTheDocument()
   })
 
@@ -248,6 +249,32 @@ describe('label check', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: '“eco-friendly”' })).toBeInTheDocument()
     expect(JSON.parse(String(calls(f, POST)[0][1]?.body))).toEqual({ text: TEXT, market: 'Uk' })
+  })
+
+  it('lets the newer sending win over a slow Try again', async () => {
+    const waiting: ((r: Response) => void)[] = []
+    fakeApi({ [WORDING]: noWords, [POST]: () => new Promise((done) => waiting.push(done)), [GET]: () => json(200, check({ state: 'Failed', answer: null })), 'GET /api/v1/labels/checks/k2': () => json(200, check({ id: 'k2', market: 'Eu' })) })
+    renderAt('/label-check/k1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    await userEvent.type(screen.getByLabelText('Words on the label'), 'eco')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    await act(async () => waiting[0](json(202, check())))
+    await act(async () => waiting[1](json(202, check({ id: 'k2' }))))
+    expect(await screen.findByText('Checked for a label sold in the EU.')).toBeInTheDocument()
+  })
+
+  it('keeps the keyboard’s place when sending fails, and when it looks again', async () => {
+    let gone = false
+    fakeApi({ [POST]: () => json(503, { error: 'Not now.' }), [GET]: () => gone ? json(404) : json(200, check({ state: 'Failed', answer: null })) })
+    const page = renderAt('/label-check/k1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Not now.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus()
+    page.unmount()
+    gone = true
+    renderAt('/label-check/k1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Look again' }))
+    expect(screen.getByRole('heading', { name: 'Label check' })).toHaveFocus()
   })
 
   it('speaks of the picture’s own limit when the web server refuses it', async () => {

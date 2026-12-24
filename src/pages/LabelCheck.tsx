@@ -23,19 +23,25 @@ export function LabelCheck() {
   const heading = useRef<HTMLHeadingElement>(null)
   const go = useNavigate()
   const onDeleted = () => { setDeleted(true); void go('/label-check'); heading.current?.focus() }
+  // One sending at a time, from the form or from Try again: the newer one wins, so an older answer never moves the person.
+  const sending = useRef<AbortController | null>(null)
+  const begin = () => { sending.current?.abort(); return (sending.current = new AbortController()) }
+  useEffect(() => () => sending.current?.abort(), [id])
   const again = () => { setDeleted(false); setRound((r) => r + 1) }
+  // The pressed button goes away, so the keyboard needs another place.
+  const lookAgain = () => { again(); heading.current?.focus() }
   return (
     <>
       <h1 className="title" ref={heading} tabIndex={-1}>Label check</h1>
       <p className="lead">Paste the words, add a product page link, or upload your label. Every green claim gets a clear answer.</p>
-      {editor ? <LabelForm id={id} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
+      {editor ? <LabelForm begin={begin} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
       <p role="status" className="label-deleted">{deleted && !id && 'The check was deleted.'}</p>
-      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={again} onDeleted={onDeleted} />}
+      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} />}
     </>
   )
 }
 
-function LabelForm({ id, onSent }: { id: string | undefined; onSent: () => void }) {
+function LabelForm({ begin, onSent }: { begin: () => AbortController; onSent: () => void }) {
   const go = useNavigate()
   const [kind, setKind] = useState<Kind>('text')
   const [market, setMarket] = useState<Market>('Both')
@@ -44,16 +50,13 @@ function LabelForm({ id, onSent }: { id: string | undefined; onSent: () => void 
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const running = useRef<AbortController | null>(null)
-  // Someone who has gone to another check must not be pulled back by an older one that was still being sent.
-  useEffect(() => () => running.current?.abort(), [id])
 
   async function send(e: FormEvent) {
     e.preventDefault()
-    if (running.current) return
+    if (busy) return
     const missing = kind === 'text' ? (!text.trim() && 'Enter the words on the label.') || (text.length > MAX_TEXT && `This text is too long: ${text.length.toLocaleString('en-GB')} characters. Send at most ${MAX_TEXT.toLocaleString('en-GB')} at a time.`) : kind === 'url' ? !url.trim() && 'Enter the link of a product page.' : !file && 'Choose a picture of the label.'
     if (missing) return setError(missing)
-    const mine = (running.current = new AbortController())
+    const mine = begin()
     setBusy(true)
     setError(null)
     try {
@@ -67,7 +70,6 @@ function LabelForm({ id, onSent }: { id: string | undefined; onSent: () => void 
     } catch (problem) {
       if (!mine.signal.aborted) setError(problem instanceof Error ? problem.message : 'Something went wrong. Try again.')
     } finally {
-      if (running.current === mine) running.current = null
       setBusy(false)
     }
   }
@@ -92,7 +94,7 @@ function LabelForm({ id, onSent }: { id: string | undefined; onSent: () => void 
       {kind === 'picture' && <FilePicker label="Picture of the label" accept="image/png,image/jpeg,image/webp" button="Choose picture" onPick={setFile} disabled={busy} />}
       <div className="label-send">
         <div className="field"><span id="label-market">Sold in</span><Select labelledBy="label-market" value={market} options={MARKETS} onChange={(v) => setMarket(v as Market)} disabled={busy} /></div>
-        <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Check this label'}</button>
+        <button type="submit" className="btn primary" aria-disabled={busy}>{busy ? 'Sending…' : 'Check this label'}</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
     </form>
@@ -163,20 +165,21 @@ function useLabelCheck(id: string): Seen {
   return seen
 }
 
-type One = { id: string; editor: boolean; again: () => void; onDeleted: () => void }
+type One = { id: string; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: () => void }
 
-function OneCheck({ id, editor, again, onDeleted }: One) {
+function OneCheck({ id, editor, again, begin, onDeleted }: One) {
   const seen = useLabelCheck(id)
   const { view } = seen
   const n = view?.answer?.claims.length
+  const partial = view?.textCut || view?.answer?.notListed || view?.answer?.notSure.length || view?.answer?.leftOut
   // One region that is there from the start: screen readers often miss one that arrives together with its words.
-  const said = !view || seen.stopped ? '' : n !== undefined ? `The check is done. ${n} ${n === 1 ? 'claim' : 'claims'} found.` : view.state === 'Failed' ? 'The check could not be finished.' : waiting(view.state)
-  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} onDeleted={onDeleted} /></>
+  const said = !view || seen.stopped ? '' : n !== undefined ? `The check is done. ${n} ${n === 1 ? 'claim' : 'claims'} listed.${partial ? ' Not everything could be checked: read the notes with the result.' : ''}` : view.state === 'Failed' ? 'The check could not be finished.' : waiting(view.state)
+  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} begin={begin} onDeleted={onDeleted} /></>
 }
 
 const waiting = (state: LabelCheckView['state']) => (state === 'Queued' ? 'Waiting for its turn…' : 'Reading the label and checking each claim…')
 
-function CheckBody({ view, stopped, id, editor, again, onDeleted }: One & Seen) {
+function CheckBody({ view, stopped, id, editor, again, begin, onDeleted }: One & Seen) {
   if (stopped) return <div className="empty" role="alert"><p>{stopped}</p><button type="button" className="btn" onClick={again}>Look again</button></div>
   if (!view) return <Loading label="Opening the check" />
   if (view.state === 'Queued' || view.state === 'Running') {
@@ -187,5 +190,5 @@ function CheckBody({ view, stopped, id, editor, again, onDeleted }: One & Seen) 
       </section>
     )
   }
-  return <LabelResult view={view} picture={pictureOf(id)} editor={editor} again={again} onDeleted={onDeleted} />
+  return <LabelResult view={view} picture={pictureOf(id)} editor={editor} again={again} begin={begin} onDeleted={onDeleted} />
 }

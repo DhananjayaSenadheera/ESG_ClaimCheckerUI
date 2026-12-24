@@ -840,3 +840,5 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 }
 @media (max-width: 640px) { .label-form textarea { font-size: 16px; } .label-send > * { flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { .label-lines path { animation: none; stroke-dashoffset: 0; } }
+
+.label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'] { opacity: .6; cursor: default; }

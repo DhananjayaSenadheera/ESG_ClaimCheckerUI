@@ -11,9 +11,9 @@ const SOLD_IN = { Uk: 'the UK', Eu: 'the EU', Both: 'the UK and the EU' }
 const toneOf = (c: LabelClaim) => ANSWER[c.answer]?.tone ?? 'bad'
 
 /** A finished check: the label on the left, a card for each claim on the right, and lines that join them. */
-type Props = { view: LabelCheckView; picture: string | null; editor: boolean; again: () => void; onDeleted: () => void }
+type Props = { view: LabelCheckView; picture: string | null; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: () => void }
 
-export function LabelResult({ view, picture, editor, again, onDeleted }: Props) {
+export function LabelResult({ view, picture, editor, again, begin, onDeleted }: Props) {
   const { answer, text } = view
   return (
     <section className="label-result" aria-label="Result">
@@ -22,7 +22,7 @@ export function LabelResult({ view, picture, editor, again, onDeleted }: Props) 
       {view.textCut && <p className="label-warning">Only the first part of this page was read. Paste the rest as text to check it too.</p>}
       {answer && text !== null
         ? <Joined view={view} answer={answer} text={text} picture={picture} />
-        : <Failed view={view} editor={editor} again={again} />}
+        : <Failed view={view} editor={editor} again={again} begin={begin} />}
       <p className="form-hint">This check is deleted on {formatRulingDate(view.deletedOn)}.</p>
       {editor && <Delete id={view.id} onDeleted={onDeleted} />}
     </section>
@@ -32,16 +32,18 @@ export function LabelResult({ view, picture, editor, again, onDeleted }: Props) 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The words of a text are still here, so it can be tried again. A picture or a link's full address was never kept. */
-function Failed({ view, editor, again }: { view: LabelCheckView; editor: boolean; again: () => void }) {
+function Failed({ view, editor, again, begin }: Pick<Props, 'view' | 'editor' | 'again' | 'begin'>) {
   const go = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const mounted = useMounted()
   async function retry(text: string) {
+    if (busy) return
     setBusy(true)
-    const res = await startLabelCheck({ text }, view.market, new AbortController().signal)
-    if (!mounted.current) return
-    if (!res.ok) { setBusy(false); return setError(res.error) }
+    const mine = begin()
+    const res = await startLabelCheck({ text }, view.market, mine.signal)
+    setBusy(false)
+    if (mine.signal.aborted) return
+    if (!res.ok) return setError(res.error)
     again()
     void go(`/label-check/${res.data.id}`)
   }
@@ -49,7 +51,7 @@ function Failed({ view, editor, again }: { view: LabelCheckView; editor: boolean
     <div className="label-failed">
       <p className="form-error" role="alert">{error ?? view.problem?.message ?? 'This check could not be finished.'}</p>
       {editor && (view.kind === 'Text' && view.text
-        ? <button type="button" className="btn" disabled={busy} onClick={() => void retry(view.text!)}>{busy ? 'Sending…' : 'Try again'}</button>
+        ? <button type="button" className="btn" aria-disabled={busy} onClick={() => void retry(view.text!)}>{busy ? 'Sending…' : 'Try again'}</button>
         : <p className="form-hint">To try again, send the {view.kind === 'Page' ? 'link' : view.kind === 'Picture' ? 'picture' : 'text'} above once more.</p>)}
     </div>
   )
