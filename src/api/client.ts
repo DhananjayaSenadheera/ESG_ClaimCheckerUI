@@ -43,7 +43,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   return {
     ok: false,
     status: res.status,
-    error: typeof message === 'string' ? message : FALLBACK[res.status] ?? `Something went wrong (${res.status}). Try again.`,
+    error: typeof message === 'string' && message.trim() ? message : FALLBACK[res.status] ?? `Something went wrong (${res.status}). Try again.`,
     // Several things to fix at once, such as the rows of an uploaded file.
     ...(Array.isArray(problems) && problems.length > 1 ? { problems: problems.map(String) } : {}),
   }

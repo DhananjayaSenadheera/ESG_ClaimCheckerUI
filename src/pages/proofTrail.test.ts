@@ -19,6 +19,10 @@ describe('the line from a claim to its evidence', () => {
     expect(curve(box(0.1, 0.1), box(0.1, 0.21), 100, 200)).toBeNull()
   })
 
+  it('still joins boxes that are far apart sideways and only a little apart in height', () => {
+    expect(curve(box(0.1, 0.1), box(0.6, 0.21), 100, 200)).toMatchObject({ tip: [70, 42], turn: 90 })
+  })
+
   it('is left out when the claim and the evidence are the same words', () => {
     expect(curve(box(0.1, 0.1), box(0.1, 0.1), 100, 200)).toBeNull()
   })

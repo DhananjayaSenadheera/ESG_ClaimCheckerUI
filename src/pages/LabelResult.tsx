@@ -21,7 +21,7 @@ export function LabelResult({ view, picture, editor, again, begin, onDeleted }: 
       <p className="form-hint">Checked for a label sold in {SOLD_IN[view.market]}.</p>
       {view.pageAddress && <p className="form-hint label-address">Page: {view.pageAddress}</p>}
       {view.textCut && <p className="label-warning">Only the first part of this page was read. Paste the rest as text to check it too.</p>}
-      {answer && text !== null
+      {view.state === 'Done' && answer && text !== null
         ? <Joined view={view} answer={answer} text={text} picture={picture} />
         : <Failed view={view} editor={editor} again={again} begin={begin} />}
       <p className="form-hint">This check is deleted on {formatRulingDate(view.deletedOn)}.</p>
@@ -46,7 +46,7 @@ function Failed({ view, editor, again, begin }: Pick<Props, 'view' | 'editor' | 
     if (mine.signal.aborted) return
     if (!res.ok) return setError(res.error)
     again()
-    void go(`/label-check/${res.data.id}`)
+    void go(`/label-check/${res.data.id}`, { replace: res.data.id === view.id }) // the same label keeps its address
   }
   return (
     <div className="label-failed">

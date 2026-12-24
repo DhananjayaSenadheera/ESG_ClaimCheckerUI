@@ -18,7 +18,7 @@ function fakeApi(routes: Record<string, Handler>, roles = ['Analyst']) {
     const url = String(input)
     if (url === '/health') return new Response('Healthy')
     const key = `${init?.method ?? 'GET'} ${url}`
-    if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
+    if (key === 'GET /api/v1/me' && !routes[key]) return json(200, { email: 'me@example.test', roles })
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
     return h(init)
@@ -145,6 +145,44 @@ describe('label check', () => {
     renderAt('/label-check/k1')
     expect(await screen.findByText(words)).toBeInTheDocument()
     expect(calls(f, GET)).toHaveLength(1)
+  })
+
+  it('offers to sign in when the session has ended, and keeps the words until then', async () => {
+    let ended = false
+    fakeApi({ [WORDING]: noWords, [POST]: () => { ended = true; return json(401) }, 'GET /api/v1/me': () => (ended ? json(401) : json(200, { email: 'me@example.test', roles: ['Analyst'] })) })
+    renderAt('/label-check')
+    await userEvent.type(await screen.findByLabelText('Words on the label'), 'Green socks')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in again.')
+    expect(screen.getByLabelText('Words on the label')).toHaveValue('Green socks')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByLabelText(/password/i)).toBeInTheDocument()
+  })
+
+  it('does not stop a new sending when an old check is deleted meanwhile', async () => {
+    let answerIt: (r: Response) => void = () => {}
+    fakeApi({ [WORDING]: noWords, [GET]: () => json(200, check()), 'DELETE /api/v1/labels/checks/k1': () => new Response(null, { status: 204 }),
+      [POST]: () => new Promise((done) => { answerIt = done }), 'GET /api/v1/labels/checks/k2': () => json(200, check({ id: 'k2', market: 'Eu' })) })
+    renderAt('/label-check/k1')
+    await screen.findByText('Checked for a label sold in the UK and the EU.')
+    await userEvent.type(screen.getByLabelText('Words on the label'), 'Green socks')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete this check' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    expect(await screen.findByText('The check was deleted.')).toBeInTheDocument()
+    answerIt(json(202, check({ id: 'k2', state: 'Queued', answer: null })))
+    expect(await screen.findByText('Checked for a label sold in the EU.')).toBeInTheDocument()
+  })
+
+  it('never shows a failed check as done, even with an answer, and never an empty error', async () => {
+    fakeApi({ [GET]: () => json(200, check({ state: 'Failed', problem: { code: 'Busy', message: 'Claude is busy.' } })) })
+    const page = renderAt('/label-check/k1')
+    expect(await screen.findByText('Claude is busy.')).toBeInTheDocument()
+    expect(screen.queryByText(/The check is done/)).toBeNull()
+    page.unmount()
+    fakeApi({ [GET]: () => json(403, { error: '' }) })
+    renderAt('/label-check/k1')
+    expect(await screen.findByText('You do not have access to this.')).toBeInTheDocument()
   })
 
   it('says why a check failed', async () => {

@@ -46,15 +46,17 @@ export function curve(from: Area, to: Area, width: number, height: number): Flow
   const z = { l: to.x * width, r: (to.x + to.width) * width, t: to.y * height, b: (to.y + to.height) * height }
   const mid = (p: number, q: number) => (p + q) / 2
   const f = (...n: number[]) => n.map((v) => v.toFixed(1)).join(' ')
-  if (a.b <= z.t || z.b <= a.t) {
+  const apart = Math.max(z.l - a.r, a.l - z.r) >= CLOSE
+  const gap = Math.max(z.t - a.b, a.t - z.b)
+  if (gap >= CLOSE || (gap >= 0 && !apart)) {
     const down = a.b <= z.t
     const [x1, y1, x2, y2] = [mid(a.l, a.r), down ? a.b : a.t, mid(z.l, z.r), down ? z.t : z.b]
-    if (Math.abs(y2 - y1) < CLOSE) return null
+    if (gap < CLOSE) return null
     const size = head(Math.abs(y2 - y1))
     const end = down ? y2 - size : y2 + size
     return { d: `M ${f(x1, y1)} C ${f(x1, mid(y1, end))} ${f(x2, mid(y1, end))} ${f(x2, end)}`, tip: [x2, y2], turn: down ? 90 : -90, size }
   }
-  if (a.r <= z.l || z.r <= a.l) {
+  if (apart) {
     const [x1, x2] = [mid(a.l, a.r), mid(z.l, z.r)]
     const arc = Math.min(60, Math.max(2 * TIP, Math.abs(x2 - x1) * 0.2))
     const over = Math.min(a.t, z.t) >= 2 * TIP

@@ -16,17 +16,21 @@ const MARKETS = [{ value: 'Both', label: 'UK and EU' }, { value: 'Uk', label: 'U
 /** Checks the green claims on one label: its words, a product page or a picture. The answer has its own address. */
 export function LabelCheck() {
   const { id } = useParams()
-  const { session } = useSession()
+  const { session, refresh } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const [round, setRound] = useState(0)
   const [deleted, setDeleted] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const go = useNavigate()
-  const onDeleted = () => { setDeleted(true); void go('/label-check'); heading.current?.focus() }
+  const keepSending = useRef(false) // deleting an old check must not stop a new one on its way
+  const onDeleted = () => { keepSending.current = true; setDeleted(true); void go('/label-check'); heading.current?.focus() }
   // One sending at a time, from the form or from Try again: the newer one wins, so an older answer never moves the person.
   const sending = useRef<AbortController | null>(null)
   const begin = () => { sending.current?.abort(); return (sending.current = new AbortController()) }
-  useEffect(() => () => sending.current?.abort(), [id])
+  useEffect(() => () => {
+    if (!keepSending.current) sending.current?.abort()
+    keepSending.current = false
+  }, [id])
   const again = () => { setDeleted(false); setRound((r) => r + 1) }
   // The pressed button goes away, so the keyboard needs another place.
   const lookAgain = () => { again(); heading.current?.focus() }
@@ -34,14 +38,14 @@ export function LabelCheck() {
     <>
       <h1 className="title" ref={heading} tabIndex={-1}>Label check</h1>
       <p className="lead">Paste the words, add a product page link, or upload your label. Every green claim gets a clear answer.</p>
-      {editor ? <LabelForm begin={begin} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
+      {editor ? <LabelForm id={id} begin={begin} onSent={again} signIn={refresh} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
       <p role="status" className="label-deleted">{deleted && !id && 'The check was deleted.'}</p>
-      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} />}
+      {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} signIn={refresh} />}
     </>
   )
 }
 
-function LabelForm({ begin, onSent }: { begin: () => AbortController; onSent: () => void }) {
+function LabelForm({ id, begin, onSent, signIn }: { id?: string; begin: () => AbortController; onSent: () => void; signIn: () => Promise<void> }) {
   const go = useNavigate()
   const [kind, setKind] = useState<Kind>('text')
   const [market, setMarket] = useState<Market>('Both')
@@ -50,6 +54,7 @@ function LabelForm({ begin, onSent }: { begin: () => AbortController; onSent: ()
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [ended, setEnded] = useState(false)
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -59,14 +64,15 @@ function LabelForm({ begin, onSent }: { begin: () => AbortController; onSent: ()
     const mine = begin()
     setBusy(true)
     setError(null)
+    setEnded(false)
     try {
       const input: LabelInput = kind === 'text' ? { text } : kind === 'url' ? { url: url.trim() } : { picture: await preparePicture(file!) }
       const res = await startLabelCheck(input, market, mine.signal)
       if (mine.signal.aborted) return
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) { setEnded(res.status === 401); return setError(res.error) }
       if ('picture' in input) keepPicture(res.data.id, input.picture)
       onSent()
-      void go(`/label-check/${res.data.id}`)
+      void go(`/label-check/${res.data.id}`, { replace: res.data.id === id })
     } catch (problem) {
       if (!mine.signal.aborted) setError(problem instanceof Error ? problem.message : 'Something went wrong. Try again.')
     } finally {
@@ -97,6 +103,8 @@ function LabelForm({ begin, onSent }: { begin: () => AbortController; onSent: ()
         <button type="submit" className="btn primary" aria-disabled={busy}>{busy ? 'Sending…' : 'Check this label'}</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {/* Not by itself: signing in leaves this page, so the person can copy the words first. */}
+      {error && ended && <div><button type="button" className="btn" onClick={() => void signIn()}>Sign in</button></div>}
     </form>
   )
 }
@@ -133,7 +141,7 @@ function InstantWording({ text }: { text: string }) {
 const EVERY = 2000
 const LONGEST = 10 * 60_000
 
-type Seen = { view: LabelCheckView | null; stopped: string | null }
+type Seen = { view: LabelCheckView | null; stopped: string | null; ended?: boolean }
 
 /** Asks for one check until it has ended, one request at a time. */
 function useLabelCheck(id: string): Seen {
@@ -154,6 +162,7 @@ function useLabelCheck(id: string): Seen {
         if (Date.now() > until) return stop('This is taking longer than it should. The check goes on without this page.')
       } else {
         if (res.status === 404) return stop('This check does not exist, or it was deleted.')
+        if (res.status === 401) return setSeen((s) => ({ ...s, stopped: res.error, ended: true }))
         if (res.status !== 0 && res.status !== 429 && res.status < 500) return stop(res.error)
         if (++missed === 3) return stop(res.status === 0 ? 'We lost the connection.' : res.error)
       }
@@ -165,22 +174,22 @@ function useLabelCheck(id: string): Seen {
   return seen
 }
 
-type One = { id: string; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: () => void }
+type One = { id: string; editor: boolean; again: () => void; begin: () => AbortController; onDeleted: () => void; signIn: () => Promise<void> }
 
-function OneCheck({ id, editor, again, begin, onDeleted }: One) {
+function OneCheck({ id, editor, again, begin, onDeleted, signIn }: One) {
   const seen = useLabelCheck(id)
   const { view } = seen
-  const n = view?.answer?.claims.length
+  const n = view?.state === 'Done' ? view.answer?.claims.length : undefined
   const partial = view?.textCut || view?.answer?.notListed || view?.answer?.notSure.length || view?.answer?.leftOut
   // One region that is there from the start: screen readers often miss one that arrives together with its words.
   const said = !view || seen.stopped ? '' : n !== undefined ? `The check is done. ${n} ${n === 1 ? 'claim' : 'claims'} listed.${partial ? ' Not everything could be checked: read the notes with the result.' : ''}` : view.state === 'Failed' ? 'The check could not be finished.' : waiting(view.state)
-  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} begin={begin} onDeleted={onDeleted} /></>
+  return <><p className="sr-only" role="status">{said}</p><CheckBody {...seen} id={id} editor={editor} again={again} begin={begin} onDeleted={onDeleted} signIn={signIn} /></>
 }
 
 const waiting = (state: LabelCheckView['state']) => (state === 'Queued' ? 'Waiting for its turn…' : 'Reading the label and checking each claim…')
 
-function CheckBody({ view, stopped, id, editor, again, begin, onDeleted }: One & Seen) {
-  if (stopped) return <div className="empty" role="alert"><p>{stopped}</p><button type="button" className="btn" onClick={again}>Look again</button></div>
+function CheckBody({ view, stopped, ended, id, editor, again, begin, onDeleted, signIn }: One & Seen) {
+  if (stopped) return <div className="empty" role="alert"><p>{stopped}</p><button type="button" className="btn" onClick={ended ? () => void signIn() : again}>{ended ? 'Sign in' : 'Look again'}</button></div>
   if (!view) return <Loading label="Opening the check" />
   if (view.state === 'Queued' || view.state === 'Running') {
     return (
