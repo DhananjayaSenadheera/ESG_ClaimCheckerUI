@@ -7,3 +7,6 @@ export function Loading({ label, lines = 3, kind = 'block' }: { label: string; l
     </div>
   )
 }
+
+/** Shown while a page's file loads. */
+export const PagePlaceholder = () => <Loading label="Opening the page" lines={6} />

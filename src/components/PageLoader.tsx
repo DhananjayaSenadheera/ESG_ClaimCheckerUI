@@ -1,6 +1,6 @@
 import { Component, Suspense, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
-import { Loading } from './Loading'
+import { PagePlaceholder } from './Loading'
 
 /** Shows a placeholder while a page's code loads, and a way back when the page fails. Opening another address starts afresh. */
 export function PageLoader({ children }: { children: ReactNode }) {
@@ -29,6 +29,6 @@ class Guard extends Component<{ at: string; children: ReactNode }, { at: string;
         </div>
       )
     }
-    return <Suspense fallback={<Loading label="Opening the page" lines={6} />}>{this.props.children}</Suspense>
+    return <Suspense fallback={<PagePlaceholder />}>{this.props.children}</Suspense>
   }
 }
