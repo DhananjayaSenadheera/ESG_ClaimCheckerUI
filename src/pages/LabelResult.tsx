@@ -60,11 +60,11 @@ function Joined({ view, answer, text, picture }: { view: LabelCheckView; answer:
             ))}
           </div>
         ) : (
-          <p className="label-text">
+          <p className="label-text" data-sheet>
             {piecesOf(text, claims).map((p) => (
               <span key={p.at}>
                 {p.starts.map(number)}
-                {p.claims.length ? <mark className={`tone-${toneOf(claims[p.claims[0]])}${active !== null && p.claims.includes(active) ? ' active' : ''}`}>{p.text}</mark> : p.text}
+                {p.claims.length ? <mark data-last={/^\s*(\n|$)/.test(text.slice(p.at + p.text.length)) || undefined} className={`tone-${toneOf(claims[p.claims[0]])}${active !== null && p.claims.includes(active) ? ' active' : ''}`}>{p.text}</mark> : p.text}
               </span>
             ))}
           </p>
@@ -182,29 +182,36 @@ function Lines({ root, claims }: { root: RefObject<HTMLDivElement | null>; claim
     const sizes = new ResizeObserver(later)
     el.querySelectorAll('[data-pane], [data-card], img').forEach((x) => sizes.observe(x))
     sizes.observe(el)
-    el.addEventListener('scroll', later, true)
+    window.addEventListener('scroll', later, { capture: true, passive: true }) // the page's scrolling and the pane's
     later()
-    return () => { cancelAnimationFrame(frame); sizes.disconnect(); el.removeEventListener('scroll', later, true) }
+    return () => { cancelAnimationFrame(frame); sizes.disconnect(); window.removeEventListener('scroll', later, { capture: true }) }
   }, [root, claims])
   return (
     <svg className="label-lines" aria-hidden="true">
-      {paths.map((p) => <path key={p.claim} d={p.d} pathLength={1} className={`tone-${toneOf(claims[p.claim])}`} style={{ animationDelay: `${0.15 * p.claim}s` }} />)}
+      {paths.map((p) => <path key={p.claim} d={p.d} pathLength={1} className={`tone-${toneOf(claims[p.claim])}`} style={{ animationDelay: `${Math.min(0.15 * p.claim, 0.6)}s` }} />)}
     </svg>
   )
 }
 
-/** Only for numbers that can be seen: a long label scrolls in its own pane. */
+/**
+ * Only for numbers that can be seen, and cards at most one screen away: a long label scrolls in its own pane. On a text, a line starts after the claim's
+ * words when nothing follows them, else at the edge of the sheet, and bends only outside it, so it never strikes through words.
+ */
 function linesIn(el: HTMLElement, claims: number) {
   const all = el.getBoundingClientRect()
   const pane = el.querySelector('[data-pane]')!.getBoundingClientRect()
+  const sheet = el.querySelector('[data-sheet]')?.getBoundingClientRect()
   const found: { claim: number; d: string }[] = []
   for (let i = 0; i < claims && found.length < MOST_LINES; i++) {
-    const mark = el.querySelector(`[data-mark="${i}"]`)?.getBoundingClientRect()
+    const number = el.querySelector(`[data-mark="${i}"]`)
+    const words = sheet && [...(number?.parentElement?.querySelector('mark[data-last]')?.getClientRects() ?? [])].at(-1)
+    const mark = words || number?.getBoundingClientRect()
     const card = el.querySelector(`[data-card="${i}"]`)?.getBoundingClientRect()
     if (!mark || !card || mark.top < pane.top || mark.bottom > pane.bottom) continue
-    const [x1, y1, x2, y2] = [mark.right - all.left, (mark.top + mark.bottom) / 2 - all.top, card.left - all.left, card.top - all.top + 28]
+    if (card.bottom < -window.innerHeight || card.top > 2 * window.innerHeight) continue // its card is far away: a line to it says nothing
+    const [x0, x1, y1, x2, y2] = [(sheet && !words ? sheet.right : mark.right) - all.left, (sheet ?? mark).right - all.left, (mark.top + mark.bottom) / 2 - all.top, card.left - all.left, card.top - all.top + 28]
     const bend = (x2 - x1) / 2
-    found.push({ claim: i, d: `M ${x1} ${y1} C ${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}` })
+    found.push({ claim: i, d: `M ${x0} ${y1} H ${x1} C ${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}` })
   }
   return found
 }
