@@ -1,4 +1,4 @@
-import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -573,6 +573,10 @@ describe('a dropped label picture', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Drop one picture at a time.')
     fireEvent.drop(form, drag(png('report.pdf', 'application/pdf')))
     expect(screen.getByRole('alert')).toHaveTextContent('This file cannot be used. Drop a PNG, JPEG or WebP picture.')
+    const large = png('large.png')
+    Object.defineProperty(large, 'size', { value: 26 * 1024 * 1024 })
+    fireEvent.drop(form, drag(large))
+    expect(screen.getByRole('alert')).toHaveTextContent('larger than 25 MB')
     expect(screen.getByText('tee.png')).toBeInTheDocument()
     fireEvent.drop(form, drag(png('next.webp', 'image/webp')))
     expect(screen.queryByRole('alert')).toBeNull()
@@ -584,11 +588,12 @@ describe('a dropped label picture', () => {
     renderAt('/label-check')
     await userEvent.click(await screen.findByRole('button', { name: 'Label picture' }))
     const input = screen.getByLabelText<HTMLInputElement>(/^Picture of the label/)
-    await userEvent.upload(input, png('a.png'))
+    const a = png('a.png')
+    await userEvent.upload(input, a)
     expect(input.value).toBe('') // a browser says nothing when the same file is chosen while it still holds it
     fireEvent.drop(await formOf(), drag(png('b.png')))
     expect(screen.getByText('b.png')).toBeInTheDocument()
-    await userEvent.upload(input, png('a.png'))
+    await userEvent.upload(input, a)
     expect(screen.getByText('a.png')).toBeInTheDocument()
   })
 
@@ -602,11 +607,10 @@ describe('a dropped label picture', () => {
     expect(fireEvent.drop(document.body, drag(png()))).toBe(false)
     expect(screen.queryByText('tee.png')).toBeNull()
     fireEvent.dragOver(form, drag())
-    const within = createEvent.dragLeave(form, drag())
-    Object.defineProperty(within, 'relatedTarget', { value: form.firstElementChild }) // jsdom leaves it out
-    fireEvent(form, within)
+    fireEvent.dragEnter(form.firstElementChild!, drag())
+    fireEvent.dragLeave(form, drag()) // from one element to the next
     expect(screen.getByText(shown)).toBeInTheDocument()
-    fireEvent.dragLeave(form, drag())
+    fireEvent.dragLeave(form.firstElementChild!, drag())
     expect(screen.queryByText(shown)).toBeNull()
     fireEvent.dragOver(form, drag())
     fireEvent.pointerMove(document.body) // the drag was cancelled without a word

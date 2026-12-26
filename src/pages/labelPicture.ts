@@ -2,6 +2,8 @@ const MAX_FILE = 25 * 1024 * 1024
 const MAX_SENT = 5 * 1024 * 1024
 const MAX_SIDE = 2576 // the server's own limit for what Claude can see
 
+const TOO_LARGE = 'This picture is larger than 25 MB. Choose a smaller one.'
+
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
 /** The one picture in what was dropped. Throws an Error whose message can be shown. */
@@ -13,6 +15,7 @@ export function droppedPicture(data: DataTransfer): File {
   if (!file || folder || !(file.type ? PICTURE_TYPES.includes(file.type) : /\.(png|jpe?g|webp)$/i.test(file.name))) {
     throw new Error('This file cannot be used. Drop a PNG, JPEG or WebP picture.')
   }
+  if (file.size > MAX_FILE) throw new Error(TOO_LARGE)
   return file
 }
 
@@ -22,7 +25,7 @@ export function droppedPicture(data: DataTransfer): File {
  * Throws an Error whose message can be shown.
  */
 export async function preparePicture(file: File): Promise<Blob> {
-  if (file.size > MAX_FILE) throw new Error('This picture is larger than 25 MB. Choose a smaller one.')
+  if (file.size > MAX_FILE) throw new Error(TOO_LARGE)
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })

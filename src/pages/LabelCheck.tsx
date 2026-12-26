@@ -49,7 +49,7 @@ export function LabelCheck() {
   return (
     <>
       <h1 className="title" ref={heading} tabIndex={-1}>Label check</h1>
-      <p className="lead">Paste the words, add a product page link, or drop in a picture of your label. Every green claim gets a clear answer.</p>
+      {editor && <p className="lead">Paste the words, add a product page link, or drop in a picture of your label. Every green claim gets a clear answer.</p>}
       {editor ? <LabelForm id={id} begin={begin} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
       <p role="status" className="label-deleted">{deleted && !id && 'The check was deleted.'}</p>
       {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} />}
@@ -137,7 +137,7 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
           <p className="form-hint drop-hint">Or drag a picture from your computer and drop it here. PNG, JPEG or WebP, up to 25 MB.</p>
         </div>
       )}
-      <p className="sr-only" role="status">{drops > 0 && file && `Picture chosen: ${file.name}`}</p>
+      <p className="sr-only" role="status">{file && `Picture chosen: ${file.name}`}</p>
       {over && <div className="drop-over" aria-hidden="true">Drop the picture here</div>}
       <div className="label-send">
         <div className="field"><span id="label-market">Sold in</span><Select labelledBy="label-market" value={market} options={MARKETS} onChange={(v) => setMarket(v as Market)} disabled={busy} /></div>

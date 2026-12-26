@@ -12,16 +12,19 @@ export function useFileDrop(area: RefObject<HTMLElement | null>, onDrop: (data: 
   useEffect(() => {
     // The files themselves can be read on drop only; until then the browser says no more than that there are some.
     const files = (e: DragEvent) => (e.dataTransfer?.types.includes('Files') ? e.dataTransfer : null)
+    let last: EventTarget | null = null // the element the drag came into last
     function onOver(e: DragEvent) {
       const data = files(e)
       if (!data) return
       e.preventDefault()
+      last = e.target
       const mine = takes(e)
       data.dropEffect = mine ? 'copy' : 'none'
       setOver(mine)
     }
     function onLeave(e: DragEvent) {
-      if (!e.relatedTarget) setOver(false) // left the window, or the drag was cancelled
+      // Between two elements the new one is entered first. Some browsers do not name it here, so relatedTarget is no help.
+      if (e.target === last) setOver(false)
     }
     function onEnd(e: DragEvent) {
       setOver(false)
