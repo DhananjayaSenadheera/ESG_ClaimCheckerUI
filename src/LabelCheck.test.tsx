@@ -7,7 +7,7 @@ import App from './App'
 import { SessionProvider } from './auth/SessionProvider'
 import real from './labelAnswers.json' // saved from the real server and Claude, for made-up labels
 import { boxesOf, piecesOf } from './pages/labelMarks'
-import { forgetPicture, preparePicture } from './pages/labelPicture'
+import { droppedPicture, forgetPicture, preparePicture } from './pages/labelPicture'
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>
 const json = (status: number, body?: unknown) =>
@@ -538,5 +538,117 @@ describe('marks', () => {
     const box = { left: 0, top: 0, width: 1, height: 0.1 }
     const boxes = boxesOf([{ start: 0, length: 5, box }, { start: 6, length: 5, box: null }, { start: 12, length: 5, box }], [places([3, 12]), places([13, 2])])
     expect(boxes.map((b) => [b.claims, b.starts])).toEqual([[[0], [0]], [[0, 1], [1]]])
+  })
+})
+
+describe('a dropped label picture', () => {
+  const png = (name = 'tee.png', type = 'image/png') => new File(['x'], name, { type })
+  const drag = (...files: File[]) => ({ dataTransfer: { types: ['Files'], files, items: [], dropEffect: 'copy' } })
+  const formOf = () => screen.findByRole('form', { name: 'Check a label' })
+  const shown = 'Drop the picture here'
+
+  it('is chosen in any of the three ways, is not sent yet, and leaves the typed words', async () => {
+    const f = fakeApi({ [WORDING]: noWords })
+    renderAt('/label-check')
+    await userEvent.type(await screen.findByLabelText('Words on the label'), 'Organic tee')
+    fireEvent.dragOver(screen.getByLabelText('Words on the label'), drag()) // no file can be read yet
+    expect(screen.getByText(shown)).toBeInTheDocument()
+    fireEvent.drop(screen.getByLabelText('Words on the label'), drag(png()))
+    expect(screen.queryByText(shown)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Label picture' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('tee.png')).toBeInTheDocument()
+    expect(screen.getByText('Picture chosen: tee.png', { selector: '[role=status] *' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Picture of the label/)).toHaveFocus()
+    const said = screen.getByText('Picture chosen: tee.png', { selector: '[role=status] *' })
+    fireEvent.drop(await formOf(), drag(png())) // another picture of the same name is announced again
+    expect(screen.getByText('Picture chosen: tee.png', { selector: '[role=status] *' })).not.toBe(said)
+    expect(calls(f, POST)).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Paste text' }))
+    expect(screen.getByLabelText('Words on the label')).toHaveValue('Organic tee')
+  })
+
+  it('says what is wrong with the drop and keeps the picture chosen before', async () => {
+    fakeApi({})
+    renderAt('/label-check')
+    const form = await formOf()
+    fireEvent.drop(form, drag(png()))
+    fireEvent.drop(form, drag(png('a.png'), png('b.png')))
+    expect(screen.getByRole('alert')).toHaveTextContent('Drop one picture at a time.')
+    fireEvent.drop(form, drag(png('report.pdf', 'application/pdf')))
+    expect(screen.getByRole('alert')).toHaveTextContent('This file cannot be used. Drop a PNG, JPEG or WebP picture.')
+    const large = png('large.png')
+    Object.defineProperty(large, 'size', { value: 26 * 1024 * 1024 })
+    fireEvent.drop(form, drag(large))
+    expect(screen.getByRole('alert')).toHaveTextContent('larger than 25 MB')
+    expect(screen.getByText('tee.png')).toBeInTheDocument()
+    fireEvent.drop(form, drag(png('next.webp', 'image/webp')))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('next.webp')).toBeInTheDocument()
+  })
+
+  it('can be replaced with the button, also by the file chosen before it', async () => {
+    fakeApi({})
+    renderAt('/label-check')
+    await userEvent.click(await screen.findByRole('button', { name: 'Label picture' }))
+    const input = screen.getByLabelText<HTMLInputElement>(/^Picture of the label/)
+    const a = png('a.png')
+    await userEvent.upload(input, a)
+    expect(input.value).toBe('') // a browser says nothing when the same file is chosen while it still holds it
+    fireEvent.drop(await formOf(), drag(png('b.png')))
+    expect(screen.getByText('b.png')).toBeInTheDocument()
+    await userEvent.upload(input, a)
+    expect(screen.getByText('a.png')).toBeInTheDocument()
+  })
+
+  it('beside the form does nothing, and the browser does not open it', async () => {
+    fakeApi({})
+    const page = renderAt('/label-check')
+    const form = await formOf()
+    fireEvent.dragOver(form, drag())
+    expect(fireEvent.dragOver(document.body, drag())).toBe(false) // false: the browser's own way was stopped
+    expect(screen.queryByText(shown)).toBeNull()
+    expect(fireEvent.drop(document.body, drag(png()))).toBe(false)
+    expect(screen.queryByText('tee.png')).toBeNull()
+    fireEvent.dragOver(form, drag())
+    fireEvent.dragEnter(form.firstElementChild!, drag())
+    fireEvent.dragLeave(form, drag()) // from one element to the next
+    expect(screen.getByText(shown)).toBeInTheDocument()
+    fireEvent.dragLeave(form.firstElementChild!, drag())
+    expect(screen.queryByText(shown)).toBeNull()
+    fireEvent.dragOver(form, drag())
+    fireEvent.pointerMove(document.body) // the drag was cancelled without a word
+    expect(screen.queryByText(shown)).toBeNull()
+    page.unmount()
+    expect(fireEvent.dragOver(document.body, drag())).toBe(true)
+  })
+
+  it('leaves dragged words to the browser', async () => {
+    fakeApi({})
+    renderAt('/label-check')
+    const words = await screen.findByLabelText('Words on the label')
+    const text = { dataTransfer: { types: ['text/plain'], files: [] } }
+    expect(fireEvent.dragOver(words, text)).toBe(true)
+    expect(fireEvent.drop(words, text)).toBe(true)
+    expect(screen.queryByText(shown)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('is not taken while a label is on its way', async () => {
+    fakeApi({ [WORDING]: noWords, [POST]: () => new Promise<Response>(() => {}) })
+    renderAt('/label-check')
+    await userEvent.type(await screen.findByLabelText('Words on the label'), 'Organic tee')
+    await userEvent.click(screen.getByRole('button', { name: 'Check this label' }))
+    const form = await formOf()
+    fireEvent.dragOver(form, drag())
+    expect(screen.queryByText(shown)).toBeNull()
+    expect(fireEvent.drop(form, drag(png()))).toBe(false)
+    expect(screen.getByLabelText('Words on the label')).toBeInTheDocument()
+  })
+
+  it('goes by its name when the system gives no type, and is never a folder', () => {
+    const data = (file: File, isDirectory = false) => ({ files: [file], items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory }) }] }) as unknown as DataTransfer
+    expect(droppedPicture(data(png('Label.JPG', ''))).name).toBe('Label.JPG')
+    expect(() => droppedPicture(data(png('label', '')))).toThrow('cannot be used')
+    expect(() => droppedPicture(data(png('folder.png', ''), true))).toThrow('cannot be used')
   })
 })
