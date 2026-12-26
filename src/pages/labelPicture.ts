@@ -2,6 +2,20 @@ const MAX_FILE = 25 * 1024 * 1024
 const MAX_SENT = 5 * 1024 * 1024
 const MAX_SIDE = 2576 // the server's own limit for what Claude can see
 
+export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+
+/** The one picture in what was dropped. Throws an Error whose message can be shown. */
+export function droppedPicture(data: DataTransfer): File {
+  if (data.files.length > 1) throw new Error('Drop one picture at a time.')
+  const file = data.files[0]
+  const folder = Array.from(data.items ?? []).some((i) => i.kind === 'file' && i.webkitGetAsEntry?.()?.isDirectory)
+  // Some systems give no type; then the name decides, and preparePicture finds out whether it is true.
+  if (!file || folder || !(file.type ? PICTURE_TYPES.includes(file.type) : /\.(png|jpe?g|webp)$/i.test(file.name))) {
+    throw new Error('This file cannot be used. Drop a PNG, JPEG or WebP picture.')
+  }
+  return file
+}
+
 /**
  * The picture drawn again: upright, at most 2,576 pixels a side, as JPEG. This leaves out what a camera
  * writes into a file, such as the place, and a phone's photo becomes small enough to send.

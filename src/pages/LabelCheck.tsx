@@ -6,7 +6,8 @@ import { useSession } from '../auth/session'
 import { FilePicker } from '../components/FilePicker'
 import { Loading } from '../components/Loading'
 import { Select } from '../components/Select'
-import { keepPicture, pictureOf, preparePicture } from './labelPicture'
+import { useFileDrop } from '../components/useFileDrop'
+import { droppedPicture, keepPicture, PICTURE_TYPES, pictureOf, preparePicture } from './labelPicture'
 import { LabelResult } from './LabelResult'
 import { SignInAgain } from './SignInAgain'
 
@@ -48,7 +49,7 @@ export function LabelCheck() {
   return (
     <>
       <h1 className="title" ref={heading} tabIndex={-1}>Label check</h1>
-      <p className="lead">Paste the words, add a product page link, or upload your label. Every green claim gets a clear answer.</p>
+      <p className="lead">Paste the words, add a product page link, or drop in a picture of your label. Every green claim gets a clear answer.</p>
       {editor ? <LabelForm id={id} begin={begin} onSent={again} /> : <div className="empty">Only analysts and admins can check labels. You can read a check that someone shares with you.</div>}
       <p role="status" className="label-deleted">{deleted && !id && 'The check was deleted.'}</p>
       {id && <OneCheck key={`${id} ${round}`} id={id} editor={editor} again={lookAgain} begin={begin} onDeleted={onDeleted} />}
@@ -69,6 +70,25 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ended, setEnded] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const [drops, setDrops] = useState(0)
+  // The field that had the keyboard may be gone after a drop.
+  useEffect(() => { if (drops) picker.current?.focus() }, [drops])
+
+  const over = useFileDrop(form, (data) => {
+    setEnded(false)
+    try {
+      const picture = droppedPicture(data)
+      setKind('picture')
+      setFile(picture)
+      setError(null)
+      setDrops((n) => n + 1)
+    } catch (problem) {
+      setError((problem as Error).message)
+    }
+  }, busy)
+  const choose = (picture: File | null) => { setFile(picture); setError(null); setEnded(false) }
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -95,7 +115,7 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
   }
 
   return (
-    <form className="card label-form" aria-label="Check a label" onSubmit={(e) => void send(e)} noValidate>
+    <form ref={form} className="card label-form" aria-label="Check a label" onSubmit={(e) => void send(e)} noValidate>
       <div className="label-kinds" role="group" aria-label="What do you have?">
         {KINDS.map((k) => (
           <button key={k.kind} type="button" className={`btn${kind === k.kind ? ' on' : ''}`} aria-pressed={kind === k.kind} disabled={busy}
@@ -111,7 +131,14 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
         </>
       )}
       {kind === 'url' && <label className="field">Link of the product page<input type="url" inputMode="url" value={url} disabled={busy} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></label>}
-      {kind === 'picture' && <FilePicker label="Picture of the label" accept="image/png,image/jpeg,image/webp" button="Choose picture" onPick={setFile} disabled={busy} />}
+      {kind === 'picture' && (
+        <div className="drop-area">
+          <FilePicker ref={picker} label="Picture of the label" accept={PICTURE_TYPES.join()} button="Choose picture" chosen={file?.name ?? null} onPick={choose} disabled={busy} />
+          <p className="form-hint drop-hint">Or drag a picture from your computer and drop it here. PNG, JPEG or WebP, up to 25 MB.</p>
+        </div>
+      )}
+      <p className="sr-only" role="status">{drops > 0 && file && `Picture chosen: ${file.name}`}</p>
+      {over && <div className="drop-over" aria-hidden="true">Drop the picture here</div>}
       <div className="label-send">
         <div className="field"><span id="label-market">Sold in</span><Select labelledBy="label-market" value={market} options={MARKETS} onChange={(v) => setMarket(v as Market)} disabled={busy} /></div>
         <button type="submit" className="btn primary" aria-disabled={busy}>{busy ? 'Sending…' : 'Check this label'}</button>
