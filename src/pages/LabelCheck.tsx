@@ -73,22 +73,28 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
   const form = useRef<HTMLFormElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [drops, setDrops] = useState(0)
+  const [picks, setPicks] = useState(0) // so that a second picture of the same name is announced too
   // The field that had the keyboard may be gone after a drop.
   useEffect(() => { if (drops) picker.current?.focus() }, [drops])
 
-  const over = useFileDrop(form, (data) => {
+  function choose(picture: File | null) {
+    setFile(picture)
+    setPicks((n) => n + 1)
+    setError(null)
     setEnded(false)
+  }
+
+  const over = useFileDrop(form, (data) => {
     try {
       const picture = droppedPicture(data)
       setKind('picture')
-      setFile(picture)
-      setError(null)
+      choose(picture)
       setDrops((n) => n + 1)
     } catch (problem) {
+      setEnded(false)
       setError((problem as Error).message)
     }
   }, busy)
-  const choose = (picture: File | null) => { setFile(picture); setError(null); setEnded(false) }
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -137,7 +143,7 @@ function LabelForm({ id, begin, onSent }: { id?: string; begin: () => AbortContr
           <p className="form-hint drop-hint">Or drag a picture from your computer and drop it here. PNG, JPEG or WebP, up to 25 MB.</p>
         </div>
       )}
-      <p className="sr-only" role="status">{file && `Picture chosen: ${file.name}`}</p>
+      <p className="sr-only" role="status">{file && <span key={picks}>{`Picture chosen: ${file.name}`}</span>}</p>
       {over && <div className="drop-over" aria-hidden="true">Drop the picture here</div>}
       <div className="label-send">
         <div className="field"><span id="label-market">Sold in</span><Select labelledBy="label-market" value={market} options={MARKETS} onChange={(v) => setMarket(v as Market)} disabled={busy} /></div>

@@ -557,8 +557,11 @@ describe('a dropped label picture', () => {
     expect(screen.queryByText(shown)).toBeNull()
     expect(screen.getByRole('button', { name: 'Label picture' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('tee.png')).toBeInTheDocument()
-    expect(screen.getByText('Picture chosen: tee.png', SAID)).toBeInTheDocument()
+    expect(screen.getByText('Picture chosen: tee.png', { selector: '[role=status] *' })).toBeInTheDocument()
     expect(screen.getByLabelText(/^Picture of the label/)).toHaveFocus()
+    const said = screen.getByText('Picture chosen: tee.png', { selector: '[role=status] *' })
+    fireEvent.drop(await formOf(), drag(png())) // another picture of the same name is announced again
+    expect(screen.getByText('Picture chosen: tee.png', { selector: '[role=status] *' })).not.toBe(said)
     expect(calls(f, POST)).toHaveLength(0)
     await userEvent.click(screen.getByRole('button', { name: 'Paste text' }))
     expect(screen.getByLabelText('Words on the label')).toHaveValue('Organic tee')
