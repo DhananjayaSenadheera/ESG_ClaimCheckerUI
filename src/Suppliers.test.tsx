@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { leiNote, newest, noParentReason, statusText, statusTone, type SupplierView } from './api/suppliers'
@@ -37,8 +37,8 @@ const parent = { outcome: 'Found', lei: 'HAZEL000000000000001', leiStatus: 'LAPS
 const confirmed = { ...bare, step: 1, company }
 const hits = {
   retrievedAt: at, total: 57, companies: [
-    { number: '01234567', name: 'HAZEL KNITWEAR LIMITED', status: 'active', incorporatedOn: '1976-03-02', address: '12 Mill Lane, Leeds' },
-    { number: 'SC012345', name: 'HAZEL KNITWEAR (SCOTLAND) LIMITED', status: 'dissolved', incorporatedOn: null, address: null },
+    { number: '01234567', name: 'HAZEL KNITWEAR LIMITED', status: 'active', statusDetail: 'active-proposal-to-strike-off', incorporatedOn: '1976-03-02', address: '12 Mill Lane, Leeds' },
+    { number: 'SC012345', name: 'HAZEL KNITWEAR (SCOTLAND) LIMITED', status: 'dissolved', statusDetail: null, incorporatedOn: null, address: null },
   ],
 }
 const S = '/api/v1/suppliers'
@@ -277,7 +277,7 @@ describe('supplier page', () => {
   })
 
   it('says which company is being confirmed, and tells a screen reader how a search ended', async () => {
-    fakeApi(['Analyst'], {
+    const asked = fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => json(200, bare), [search]: () => json(200, hits), [`PUT ${S}/s1/company`]: () => new Promise<Response>(() => {}),
       [`GET ${S}/s1/matches?q=Moss`]: () => json(200, { ...hits, total: 0, companies: [] }),
     })
@@ -294,6 +294,9 @@ describe('supplier page', () => {
     await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
     expect(await screen.findByText('Confirming…')).toBeInTheDocument()
     expect(screen.getAllByText('Confirm this company')).toHaveLength(1) // the other row
+    expect(screen.getByText('Active, may be struck off')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /SCOTLAND/ }))
+    expect(asked.filter((a) => a.startsWith('PUT'))).toHaveLength(1) // one decision at a time
   })
 
   it('stays unconfirmed when the register does not answer', async () => {
@@ -338,6 +341,91 @@ describe('supplier page', () => {
     down = false
     await userEvent.click(within(box).getByRole('button', { name: 'Try again' }))
     expect(await within(box).findByText(/GLEIF names no parent\. The company says that no other company includes it/)).toBeInTheDocument()
+  })
+
+  it('does not say "not checked" about facts that were saved when only the answer was lost', async () => {
+    let now: SupplierView = { ...confirmed, parent } as SupplierView
+    const later = '2026-12-29T12:05:00Z'
+    const lost = (next: Partial<SupplierView>) => () => { now = { ...now, ...next }; return new Response('{"id":"s1","na', { status: 200 }) }
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, now),
+      [`POST ${S}/s1/company/check?step=1`]: lost({ company: { ...company, status: 'liquidation', retrievedAt: later } }),
+      [`POST ${S}/s1/parent?step=1`]: lost({ parent: { ...parent, name: 'NEW HOLDINGS DAC', retrievedAt: later } as SupplierView['parent'] }),
+    })
+    renderAt('/suppliers/s1')
+    const box = (name: string) => within(screen.getByRole('region', { name }))
+    await screen.findByText('HAZEL HOLDINGS DAC')
+    await userEvent.click(box('Registered company').getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText('In liquidation')).toBeInTheDocument()
+    await userEvent.click(box('Parent company').getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText('NEW HOLDINGS DAC')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument())
+  })
+
+  it('does not put a failed check of the earlier company beside the one confirmed since', async () => {
+    let now = { ...confirmed, parent }
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, now),
+      [`POST ${S}/s1/company/check?step=1`]: () => { now = { ...now, step: 3, company: { ...company, number: 'SC012345', legalName: 'OTHER LIMITED' } }; return json(503, { error: 'Companies House did not answer.' }) },
+    })
+    renderAt('/suppliers/s1')
+    await screen.findByText('HAZEL HOLDINGS DAC')
+    await userEvent.click(within(screen.getByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText('Confirmed as OTHER LIMITED, SC012345.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument())
+  })
+
+  it('keeps a known parent when asking again fails', async () => {
+    fakeApi(['Analyst'], { [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }), [`POST ${S}/s1/parent?step=1`]: () => json(503, { error: 'GLEIF did not answer. Try again later.' }) })
+    renderAt('/suppliers/s1')
+    const box = await screen.findByRole('region', { name: 'Parent company' })
+    await userEvent.click(within(box).getByRole('button', { name: 'Check again' }))
+    expect(await within(box).findByRole('alert')).toHaveTextContent('Not checked. GLEIF did not answer.')
+    expect(box).toHaveTextContent('HAZEL HOLDINGS DAC')
+  })
+
+  it.each([
+    [{ outcome: 'NoRecord', lei: null, leiStatus: null, kind: null, parentLei: null, name: null, country: null }, /GLEIF has no record with this company number\..* may still have a parent/],
+    [{ kind: 'Direct' }, /Direct parentHAZEL HOLDINGS DAC/],
+  ])('words each answer about the parent as what it is (%#)', async (change, words) => {
+    fakeApi(['Viewer'], { [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent: { ...parent, ...change } }) })
+    renderAt('/suppliers/s1')
+    const box = await screen.findByRole('region', { name: 'Parent company' })
+    expect(box).toHaveTextContent(words)
+    expect(box).not.toHaveTextContent(/GLEIF names no parent|Top parent|Not checked/)
+  })
+
+  it('says it when the register has no such company, which is an answer', async () => {
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, bare), [search]: () => json(200, hits),
+      [`PUT ${S}/s1/company`]: () => json(422, { error: 'Companies House has no company with the number 01234567. Nothing was confirmed.' }),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Companies House has no company with the number 01234567. Nothing was confirmed.')
+    expect(screen.getByText(/Not confirmed yet/)).toBeInTheDocument()
+  })
+
+  it('never shows the answer about one supplier on the page of another', async () => {
+    let answer: (r: Response) => void = () => {}
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }), [`GET ${S}/s2`]: () => json(200, { ...confirmed, id: 's2', name: 'Moss', company: { ...company, legalName: 'MOSS LIMITED' }, parent }),
+      [`POST ${S}/s1/company/check?step=1`]: () => new Promise<Response>((done) => { answer = done }),
+    })
+    const Jump = () => { const go = useNavigate(); return <button type="button" onClick={() => void go('/suppliers/s2')}>Jump</button> }
+    render(<MemoryRouter initialEntries={['/suppliers/s1']}><SessionProvider><App /><Jump /></SessionProvider></MemoryRouter>)
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Jump' }))
+    expect(await screen.findByText('Confirmed as MOSS LIMITED, 01234567.')).toBeInTheDocument()
+    await act(async () => answer(json(200, { ...confirmed, step: 9, parent })))
+    expect(screen.getByText('Confirmed as MOSS LIMITED, 01234567.')).toBeInTheDocument()
+  })
+
+  it.each([['/suppliers', 500, /No suppliers yet/], ['/suppliers/s1', 404, /Not confirmed yet/]])('says so when %s cannot be loaded', async (path, status, never) => {
+    fakeApi(['Analyst'], { [`GET /api/v1${path}`]: () => json(status) })
+    renderAt(path)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText(never)).not.toBeInTheDocument()
   })
 
   it('only shows a viewer what is there, and asks nothing', async () => {

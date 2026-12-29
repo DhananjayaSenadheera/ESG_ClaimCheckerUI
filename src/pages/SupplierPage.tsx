@@ -51,9 +51,10 @@ function Supplier({ id }: { id: string }) {
   const refresh = useCallback(async () => {
     const now = await api<SupplierView>(base)
     if (now.ok) show(now.data)
+    return now.ok ? now.data : null
   }, [base, show])
 
-  const run = useCallback(async (action: Action, call: () => Promise<ApiResult<SupplierView>>) => {
+  const run = useCallback(async (action: Action, seen: SupplierView, call: () => Promise<ApiResult<SupplierView>>) => {
     setBusy(action); setFailed(null); setSaid(null)
     const res = await call()
     setBusy(null)
@@ -66,11 +67,13 @@ function Supplier({ id }: { id: string }) {
     // have been saved, so "Not checked" could be wrong.
     setFailed({ action, error: res.error, unchecked: notChecked(res) && (action === 'company' || res.status === 503 || res.status === 429) })
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
-    if (unsure(res.status)) await refresh()
+    const now = unsure(res.status) ? await refresh() : null
+    // Only the answer was lost, or another company was confirmed since: "Not checked" would be wrong beside what is there now.
+    if (action === 'company' && now && (now.step !== seen.step || now.company?.retrievedAt !== seen.company?.retrievedAt)) setFailed((f) => (f?.unchecked ? null : f))
     return false
   }, [refresh, show])
 
-  const askParent = useCallback(async (step: number) => {
+  const askParent = useCallback(async (step: number, seen?: string) => {
     setParentBusy(step); setSaid(null); setParentError((e) => (e && e.step > step ? e : null))
     const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
     setParentBusy((now) => (now === step ? 0 : now))
@@ -82,7 +85,8 @@ function Supplier({ id }: { id: string }) {
     }
     // A failure about an earlier decision never replaces one about a later one.
     setParentError((e) => (e && e.step > step ? e : { step, error: res.error }))
-    if (unsure(res.status)) void refresh()
+    const now = unsure(res.status) ? await refresh() : null
+    if (now?.step === step && now.parent && now.parent.retrievedAt !== seen) setParentError((e) => (e?.step === step ? null : e)) // only the answer was lost
   }, [base, refresh, show])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
@@ -102,11 +106,11 @@ function Supplier({ id }: { id: string }) {
   }
 
   /** When the button that was pressed goes away, the keyboard moves to the part that changed. */
-  async function decide(action: Action, call: () => Promise<ApiResult<SupplierView>>) {
-    const done = await run(action, call)
+  async function decide(action: Action, seen: SupplierView, call: () => Promise<ApiResult<SupplierView>>) {
+    const done = await run(action, seen, call)
     setTimeout(() => { if (done || document.activeElement === document.body) heading.current?.focus() })
   }
-  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
+  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', view, () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
   const problem = (action: Action) => failed?.action === action && (
     <p className="form-error" role="alert" ref={alert}>{failed.unchecked && action !== 'withdraw' ? 'Not checked. ' : ''}{failed.error}</p>
   )
@@ -124,10 +128,10 @@ function Supplier({ id }: { id: string }) {
             <Company company={view.company}>
               {editor && (
                 <div className="cell-actions">{/* They stay in place while one works, so the keyboard does not lose them. */}
-                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? run('company', () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' })))}>
+                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? run('company', view, () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' })))}>
                     {busy === 'company' ? 'Checking…' : 'Check again'}
                   </button>
-                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? decide('withdraw', () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })))}>
+                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? decide('withdraw', view, () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })))}>
                     {busy === 'withdraw' ? 'Taking back…' : 'This is the wrong company'}
                   </button>
                 </div>
@@ -139,7 +143,7 @@ function Supplier({ id }: { id: string }) {
             <h2 className="section-title" tabIndex={-1} ref={parentHeading}>Parent company</h2>
             <p className="form-hint">From GLEIF, the global company ID register, by the company number.</p>
             <Parent parent={view.parent} busy={parentBusy === view.step} error={parentError?.step === view.step ? parentError.error : null}
-              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
+              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step, view.parent?.retrievedAt) } : null} />
           </section>
         </>
       ) : (
@@ -193,7 +197,7 @@ function Results({ url, words, busy, confirming, onConfirm, onRetry, onSaid }: C
       <DataTable label={total > companies.length ? `First ${companies.length} of ${total.toLocaleString('en-GB')} suggestions` : 'Suggestions'} rows={companies} rowKey={(c) => c.number} tools={false} columns={[
         { key: 'name', header: 'Registered name', cell: (c) => c.name },
         { key: 'number', header: 'Number', width: '120px', cell: (c) => <a className="link" href={companiesHouseRecord(c.number)} target="_blank" rel="noopener noreferrer">{c.number}</a> },
-        { key: 'status', header: 'Status', cell: (c) => <span className={`pill ${statusTone(c.status)}`}>{statusText(c.status)}</span> },
+        { key: 'status', header: 'Status', cell: (c) => <span className={`pill ${statusTone(c.status, c.statusDetail)}`}>{statusText(c.status, c.statusDetail)}</span> },
         { key: 'since', header: 'Registered on', width: '130px', cell: (c) => formatRulingDate(c.incorporatedOn) },
         { key: 'address', header: 'Address', cell: (c) => (c.address ? <span className="cell-address">{c.address}</span> : '—') },
         { key: 'act', header: '', width: '190px', cell: (c) => <button type="button" className="btn small" aria-disabled={busy} aria-label={`${confirming === c.number ? 'Confirming…' : 'Confirm this company:'} ${c.name}, ${c.number}`} onClick={() => { if (!busy) onConfirm(c.number) }}>{confirming === c.number ? 'Confirming…' : 'Confirm this company'}</button> },
