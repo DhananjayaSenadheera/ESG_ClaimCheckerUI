@@ -13,13 +13,13 @@ const parent = (s: SupplierSummary) => (s.companyNumber ? parentText(s.parentOut
 export function Suppliers() {
   const { session } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
-  const [load] = useLoad<SupplierSummary[]>('/api/v1/suppliers')
+  const [load, reload] = useLoad<SupplierSummary[]>('/api/v1/suppliers')
 
   return (
     <>
       <h1 className="title">Suppliers</h1>
       <p className="lead">The companies you buy from. Start by confirming which registered company each one is. Suppliers do not get a score.</p>
-      {editor && <AddSupplier />}
+      {editor && <AddSupplier onFailed={reload} />}
       <h2 className="section-title">All suppliers</h2>
       {load.state === 'loading' && <Loading label="Loading suppliers…" kind="table" />}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
@@ -42,7 +42,7 @@ export function Suppliers() {
   )
 }
 
-function AddSupplier() {
+function AddSupplier({ onFailed }: { onFailed: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -53,7 +53,8 @@ function AddSupplier() {
     setBusy(true); setError(null)
     const res = await api<SupplierView>('/api/v1/suppliers', { method: 'POST', body: { name } })
     setBusy(false)
-    if (!res.ok) { setError(res.error); return }
+    // The name can be in the list by now: from someone else, or from here when only the answer was lost.
+    if (!res.ok) { setError(res.error); onFailed(); return }
     void navigate(`/suppliers/${res.data.id}`) // where the matches are waiting
   }
 

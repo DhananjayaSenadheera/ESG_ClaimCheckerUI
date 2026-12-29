@@ -19,10 +19,11 @@ export type SupplierView = { id: string; name: string; step: number; company: Su
  * What to show after another answer about a supplier. An older decision never covers a newer one. Within one decision, each
  * register's facts have their own date: an answer that set out before the other register's facts came in does not have them.
  */
+const moment = (s: string) => s.replace(/(Z|\+00:00)$/, '') // the server's times are all in UTC, and finer than a Date can hold
 export function newest(now: SupplierView | null, next: SupplierView): SupplierView {
   if (!now || now.step < next.step) return next
   if (now.step > next.step) return now
-  const later = <T extends { retrievedAt: string }>(a: T | null, b: T | null) => (!a ? b : !b ? a : Date.parse(a.retrievedAt) > Date.parse(b.retrievedAt) ? a : b)
+  const later = <T extends { retrievedAt: string }>(a: T | null, b: T | null) => (!a ? b : !b ? a : moment(a.retrievedAt) > moment(b.retrievedAt) ? a : b)
   return { ...next, company: later(now.company, next.company), parent: later(now.parent, next.parent) }
 }
 export type Suggestions = { retrievedAt: string; total: number; companies: { number: string; name: string; status: string | null; incorporatedOn: string | null; address: string | null }[] }

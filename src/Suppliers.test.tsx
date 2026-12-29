@@ -61,9 +61,10 @@ describe('supplier list', () => {
 
   it('opens a new supplier with its suggestions, and says why adding failed', async () => {
     let taken = true
+    let tried = false
     fakeApi(['Analyst'], {
-      [`GET ${S}`]: () => json(200, []),
-      [`POST ${S}`]: (init) => { expect(JSON.parse(String(init?.body))).toEqual({ name: 'Hazel' }); return taken ? json(409, { error: 'Already in the list.' }) : json(201, bare) },
+      [`GET ${S}`]: () => json(200, tried ? [{ id: 's1', name: 'Hazel', companyNumber: null, legalName: null, status: null, statusDetail: null, checkedAt: null, parentOutcome: null, parentName: null, parentCheckedAt: null }] : []),
+      [`POST ${S}`]: (init) => { expect(JSON.parse(String(init?.body))).toEqual({ name: 'Hazel' }); tried = true; return taken ? json(409, { error: 'Already in the list.' }) : json(201, bare) },
       [`GET ${S}/s1`]: () => json(200, bare), [search]: () => json(200, hits),
     })
     renderAt('/suppliers')
@@ -71,6 +72,7 @@ describe('supplier list', () => {
     await userEvent.type(within(form).getByLabelText('Supplier name'), 'Hazel')
     await userEvent.click(within(form).getByRole('button', { name: 'Add supplier' }))
     expect(await within(form).findByRole('alert')).toHaveTextContent('Already in the list.')
+    expect(await screen.findByRole('link', { name: 'Hazel' })).toHaveAttribute('href', '/suppliers/s1') // also when only the answer was lost
     taken = false
     await userEvent.click(within(form).getByRole('button', { name: 'Add supplier' }))
     expect(await screen.findByRole('table', { name: 'First 2 of 57 suggestions' })).toBeInTheDocument()
@@ -357,7 +359,7 @@ describe('supplier page', () => {
 it('takes the newest of each register within one decision, and the newest decision', () => {
   const v = (step: number, checked: string, found: string | null) =>
     ({ ...bare, step, company: { ...company, retrievedAt: checked }, parent: found ? { ...parent, retrievedAt: found } : null }) as SupplierView
-  const [t1, t2] = ['2026-12-29T12:00:00.5Z', '2026-12-29T12:00:00.75Z']
+  const [t1, t2] = ['2026-12-29T12:00:00.1231+00:00', '2026-12-29T12:00:00.1239+00:00']
   expect(newest(v(1, t2, null), v(1, t1, t1))).toEqual(v(1, t2, t1))
   expect(newest(v(1, t1, t2), v(1, t2, null))).toEqual(v(1, t2, t2))
   expect(newest(v(1, t1, t2), v(3, t1, null))).toEqual(v(3, t1, null)) // another company: nothing of the first stays

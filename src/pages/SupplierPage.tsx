@@ -15,6 +15,9 @@ import { usePageTitle } from '../components/pageTitle'
 type Action = 'confirm' | 'withdraw' | 'company'
 type Failed = { action: Action; error: string; unchecked: boolean }
 
+/** Someone else decided first, or nobody knows whether this was saved: what is there now must be read again. */
+const unsure = (status: number) => status === 409 || status === 0 || status >= 500
+
 export function SupplierPage() {
   const { id = '' } = useParams()
   return <Supplier key={id} id={id} />
@@ -63,8 +66,7 @@ function Supplier({ id }: { id: string }) {
     // have been saved, so "Not checked" could be wrong.
     setFailed({ action, error: res.error, unchecked: notChecked(res) && (action === 'company' || res.status === 503 || res.status === 429) })
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
-    // Someone else decided first, or nobody knows whether this was saved: show what is there now.
-    if (res.status === 409 || res.status === 0 || res.status >= 500) await refresh()
+    if (unsure(res.status)) await refresh()
     return false
   }, [refresh, show])
 
@@ -80,7 +82,7 @@ function Supplier({ id }: { id: string }) {
     }
     // A failure about an earlier decision never replaces one about a later one.
     setParentError((e) => (e && e.step > step ? e : { step, error: res.error }))
-    if (res.status === 409) void refresh()
+    if (unsure(res.status)) void refresh()
   }, [base, refresh, show])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
