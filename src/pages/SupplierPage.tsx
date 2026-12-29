@@ -18,6 +18,12 @@ type Failed = { action: Action; error: string; unchecked: boolean }
 /** Someone else decided first, or nobody knows whether this was saved: what is there now must be read again. */
 const unsure = (status: number) => status === 409 || status === 0 || status >= 500
 
+/** The register itself did not answer (our server's 503) or was not asked (429): nothing was saved then. After any other failure only the answer can be lost. */
+const answerLost = (status: number) => status !== 503 && status !== 429
+
+const companySaid = (c: SupplierCompany) => `Companies House checked. Status: ${statusText(c.status, c.statusDetail)}.`
+const parentSaid = (p: SupplierParent) => (p.outcome === 'Found' ? `Parent company found: ${p.name}.` : `GLEIF checked. ${parentText(p.outcome, p.name)}.`)
+
 export function SupplierPage() {
   const { id = '' } = useParams()
   return <Supplier key={id} id={id} />
@@ -60,16 +66,22 @@ function Supplier({ id }: { id: string }) {
     setBusy(null)
     if (res.ok) {
       show(res.data)
-      if (action === 'company' && res.data.company) setSaid({ step: res.data.step, text: `Companies House checked. Status: ${statusText(res.data.company.status, res.data.company.statusDetail)}.` })
+      if (action === 'company' && res.data.company) setSaid({ step: res.data.step, text: companySaid(res.data.company) })
       return true
     }
     // Our own server says 503 when a register did not answer, and then nothing was saved. After another failure a decision may
     // have been saved, so "Not checked" could be wrong.
-    setFailed({ action, error: res.error, unchecked: notChecked(res) && (action === 'company' || res.status === 503 || res.status === 429) })
+    const mine: Failed = { action, error: res.error, unchecked: notChecked(res) && (action === 'company' || !answerLost(res.status)) }
+    setFailed(mine)
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
     const now = unsure(res.status) ? await refresh() : null
     // Only the answer was lost, or another company was confirmed since: "Not checked" would be wrong beside what is there now.
-    if (action === 'company' && now && (now.step !== seen.step || now.company?.retrievedAt !== seen.company?.retrievedAt)) setFailed((f) => (f?.unchecked ? null : f))
+    // A later try has its own failure, which stays.
+    const saved = now?.step === seen.step && answerLost(res.status) && now.company && now.company.retrievedAt !== seen.company?.retrievedAt ? now.company : null
+    if (action === 'company' && mine.unchecked && now && (saved || now.step !== seen.step)) {
+      setFailed((f) => (f === mine ? null : f))
+      if (saved) setSaid({ step: now.step, text: companySaid(saved) })
+    }
     return false
   }, [refresh, show])
 
@@ -80,13 +92,17 @@ function Supplier({ id }: { id: string }) {
     if (res.ok) {
       show(res.data)
       const p = res.data.parent
-      if (p) setSaid({ step, text: p.outcome === 'Found' ? `Parent company found: ${p.name}.` : `GLEIF checked. ${parentText(p.outcome, p.name)}.` })
+      if (p) setSaid({ step, text: parentSaid(p) })
       return
     }
     // A failure about an earlier decision never replaces one about a later one.
-    setParentError((e) => (e && e.step > step ? e : { step, error: res.error }))
+    const mine = { step, error: res.error }
+    setParentError((e) => (e && e.step > step ? e : mine))
     const now = unsure(res.status) ? await refresh() : null
-    if (now?.step === step && now.parent && now.parent.retrievedAt !== seen) setParentError((e) => (e?.step === step ? null : e)) // only the answer was lost
+    if (now?.step === step && now.parent && now.parent.retrievedAt !== seen && answerLost(res.status)) {
+      setParentError((e) => (e === mine ? null : e))
+      setSaid({ step, text: parentSaid(now.parent) })
+    }
   }, [base, refresh, show])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
