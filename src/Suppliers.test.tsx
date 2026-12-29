@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { leiNote, noParentReason, statusText, statusTone } from './api/suppliers'
+import { leiNote, newest, noParentReason, statusText, statusTone, type SupplierView } from './api/suppliers'
 import { SessionProvider } from './auth/SessionProvider'
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>
@@ -218,6 +218,41 @@ describe('supplier page', () => {
     expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument()
   })
 
+  it('shows what was saved when something in between fails after a confirmation', async () => {
+    let saved = false
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, saved ? { ...confirmed, parent } : bare), [search]: () => json(200, hits),
+      [`PUT ${S}/s1/company`]: () => { saved = true; return new Response('<html>', { status: 504 }) },
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    expect(await screen.findByText('Confirmed as HAZEL KNITWEAR LIMITED, 01234567.')).toBeInTheDocument()
+    expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Registered company' })).toHaveFocus()) // the pressed button is gone
+  })
+
+  it('keeps the parent when an answer about the company set out before it was known', async () => {
+    let answer: (r: Response) => void = () => {}
+    let found: (r: Response) => void = () => {}
+    const asked = fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, confirmed),
+      [`POST ${S}/s1/parent?step=1`]: () => new Promise<Response>((done) => { found = done }),
+      [`POST ${S}/s1/company/check?step=1`]: () => new Promise<Response>((done) => { answer = done }),
+    })
+    renderAt('/suppliers/s1')
+    const again = await screen.findByRole('button', { name: 'Check again' })
+    await userEvent.click(again)
+    expect(again).toHaveFocus()
+    await userEvent.click(again) // it is still at it
+    expect(asked.filter((a) => a.includes('/company/check'))).toHaveLength(1)
+    await act(async () => found(json(200, { ...confirmed, parent })))
+    expect(screen.getByText('Parent company found: HAZEL HOLDINGS DAC.')).toHaveAttribute('role', 'status')
+    await act(async () => answer(json(200, { ...confirmed, company: { ...company, status: 'liquidation', retrievedAt: '2026-12-29T12:05:00Z' } })))
+    expect(screen.getByText('Companies House checked. Status: In liquidation.')).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('link', { name: 'HAZEL HOLDINGS DAC' })).toBeInTheDocument()
+    expect(again).toHaveFocus()
+  })
+
   it('stays as it is when the network goes away', async () => {
     let down = false
     const gone = () => { throw new TypeError('offline') }
@@ -246,7 +281,7 @@ describe('supplier page', () => {
     })
     renderAt('/suppliers/s1')
     const pick = await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ })
-    expect(screen.getByText('57 suggestions found.')).toHaveAttribute('role', 'status')
+    expect(await screen.findByText('57 suggestions found.')).toHaveAttribute('role', 'status')
     const words = screen.getByLabelText('Company name or number')
     await userEvent.clear(words)
     await userEvent.type(words, 'Moss{Enter}')
@@ -317,6 +352,16 @@ describe('supplier page', () => {
     renderAt('/suppliers/s1')
     expect(await screen.findByText('An analyst or admin can look it up and confirm the company.')).toBeInTheDocument()
   })
+})
+
+it('takes the newest of each register within one decision, and the newest decision', () => {
+  const v = (step: number, checked: string, found: string | null) =>
+    ({ ...bare, step, company: { ...company, retrievedAt: checked }, parent: found ? { ...parent, retrievedAt: found } : null }) as SupplierView
+  const [t1, t2] = ['2026-12-29T12:00:00.5Z', '2026-12-29T12:00:00.75Z']
+  expect(newest(v(1, t2, null), v(1, t1, t1))).toEqual(v(1, t2, t1))
+  expect(newest(v(1, t1, t2), v(1, t2, null))).toEqual(v(1, t2, t2))
+  expect(newest(v(1, t1, t2), v(3, t1, null))).toEqual(v(3, t1, null)) // another company: nothing of the first stays
+  expect(newest(v(3, t1, null), v(1, t2, t2))).toEqual(v(3, t1, null))
 })
 
 it('puts the registers\' codes in plain words, also ones it does not know', () => {

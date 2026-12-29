@@ -4,7 +4,7 @@ import { api, type ApiResult } from '../api/client'
 import { canEdit, useLoad } from '../api/companies'
 import { dateAndTime, formatRulingDate } from '../api/dates'
 import {
-  companiesHouseRecord, companyType, gleifRecord, leiNote, noParentReason, notChecked, searchWords, statusText, statusTone,
+  companiesHouseRecord, companyType, gleifRecord, leiNote, newest, noParentReason, notChecked, parentText, searchWords, statusText, statusTone,
   type Suggestions, type SupplierCompany, type SupplierParent, type SupplierView,
 } from '../api/suppliers'
 import { useSession } from '../auth/session'
@@ -32,6 +32,8 @@ function Supplier({ id }: { id: string }) {
   // The parent has its own state: it is looked up by itself, and that must neither hide what else happened nor block taking a wrong company back.
   const [parentBusy, setParentBusy] = useState(0)
   const [parentError, setParentError] = useState<{ step: number; error: string } | null>(null)
+  // For a screen reader: how a lookup ended, which otherwise only shows as changed text. Nothing about an earlier decision.
+  const [said, setSaid] = useState<{ step: number; text: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const parentHeading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
@@ -40,8 +42,7 @@ function Supplier({ id }: { id: string }) {
   // Whichever is newer: the page as it was loaded, or the answer to the last thing done here.
   const view = changed && (!loaded || changed.step >= loaded.step) ? changed : loaded
 
-  /** An answer can come in after a later one; the older decision is dropped. */
-  const show = useCallback((next: SupplierView) => setChanged((now) => (now && now.step > next.step ? now : next)), [])
+  const show = useCallback((next: SupplierView) => setChanged((now) => newest(now, next)), [])
 
   /** Shows what is there now. When that cannot be read either, the page stays as it is. */
   const refresh = useCallback(async () => {
@@ -50,24 +51,35 @@ function Supplier({ id }: { id: string }) {
   }, [base, show])
 
   const run = useCallback(async (action: Action, call: () => Promise<ApiResult<SupplierView>>) => {
-    setBusy(action); setFailed(null)
+    setBusy(action); setFailed(null); setSaid(null)
     const res = await call()
     setBusy(null)
-    if (res.ok) { show(res.data); return true }
-    // Without an answer from our own server a decision may have been saved, so "Not checked" could be wrong.
-    setFailed({ action, error: res.error, unchecked: notChecked(res) && (action === 'company' || res.status !== 0) })
-    // Someone else decided first, or nobody knows whether this was saved: show what is there now.
-    if (res.status === 409 || res.status === 0) void refresh()
+    if (res.ok) {
+      show(res.data)
+      if (action === 'company' && res.data.company) setSaid({ step: res.data.step, text: `Companies House checked. Status: ${statusText(res.data.company.status, res.data.company.statusDetail)}.` })
+      return true
+    }
+    // Our own server says 503 when a register did not answer, and then nothing was saved. After another failure a decision may
+    // have been saved, so "Not checked" could be wrong.
+    setFailed({ action, error: res.error, unchecked: notChecked(res) && (action === 'company' || res.status === 503 || res.status === 429) })
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
+    // Someone else decided first, or nobody knows whether this was saved: show what is there now.
+    if (res.status === 409 || res.status === 0 || res.status >= 500) await refresh()
     return false
   }, [refresh, show])
 
   const askParent = useCallback(async (step: number) => {
-    setParentBusy(step); setParentError(null)
+    setParentBusy(step); setSaid(null); setParentError((e) => (e && e.step > step ? e : null))
     const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
     setParentBusy((now) => (now === step ? 0 : now))
-    if (res.ok) { show(res.data); return }
-    setParentError({ step, error: res.error })
+    if (res.ok) {
+      show(res.data)
+      const p = res.data.parent
+      if (p) setSaid({ step, text: p.outcome === 'Found' ? `Parent company found: ${p.name}.` : `GLEIF checked. ${parentText(p.outcome, p.name)}.` })
+      return
+    }
+    // A failure about an earlier decision never replaces one about a later one.
+    setParentError((e) => (e && e.step > step ? e : { step, error: res.error }))
     if (res.status === 409) void refresh()
   }, [base, refresh, show])
 
@@ -87,9 +99,10 @@ function Supplier({ id }: { id: string }) {
       : <Loading label="Loading the supplier…" lines={5} />
   }
 
-  /** The button that was pressed goes away, so the keyboard moves to the part that changed. */
+  /** When the button that was pressed goes away, the keyboard moves to the part that changed. */
   async function decide(action: Action, call: () => Promise<ApiResult<SupplierView>>) {
-    if (await run(action, call)) setTimeout(() => heading.current?.focus())
+    const done = await run(action, call)
+    setTimeout(() => { if (done || document.activeElement === document.body) heading.current?.focus() })
   }
   const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
   const problem = (action: Action) => failed?.action === action && (
@@ -101,17 +114,18 @@ function Supplier({ id }: { id: string }) {
       <p className="crumbs"><Link className="link" to="/suppliers">Suppliers</Link> / {view.name}</p>
       <h1 className="title">{view.name}</h1>
       <p className="lead">{view.company ? `Confirmed as ${view.company.legalName}, ${view.company.number}.` : 'Not confirmed yet: nobody has said which registered company this is.'}</p>
+      <p className="sr-only" role="status">{said?.step === view.step ? said.text : ''}</p>
       {view.company ? (
         <>
           <section aria-label="Registered company">
             <h2 className="section-title" tabIndex={-1} ref={heading}>Registered company</h2>
             <Company company={view.company}>
               {editor && (
-                <div className="cell-actions">
-                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void run('company', () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' }))}>
+                <div className="cell-actions">{/* They stay in place while one works, so the keyboard does not lose them. */}
+                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? run('company', () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' })))}>
                     {busy === 'company' ? 'Checking…' : 'Check again'}
                   </button>
-                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void decide('withdraw', () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' }))}>
+                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? decide('withdraw', () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })))}>
                     {busy === 'withdraw' ? 'Taking back…' : 'This is the wrong company'}
                   </button>
                 </div>
@@ -180,7 +194,7 @@ function Results({ url, words, busy, confirming, onConfirm, onRetry, onSaid }: C
         { key: 'status', header: 'Status', cell: (c) => <span className={`pill ${statusTone(c.status)}`}>{statusText(c.status)}</span> },
         { key: 'since', header: 'Registered on', width: '130px', cell: (c) => formatRulingDate(c.incorporatedOn) },
         { key: 'address', header: 'Address', cell: (c) => c.address ?? '—' },
-        { key: 'act', header: '', width: '190px', cell: (c) => <button type="button" className="btn small" disabled={busy} aria-label={`${confirming === c.number ? 'Confirming…' : 'Confirm this company:'} ${c.name}, ${c.number}`} onClick={() => onConfirm(c.number)}>{confirming === c.number ? 'Confirming…' : 'Confirm this company'}</button> },
+        { key: 'act', header: '', width: '190px', cell: (c) => <button type="button" className="btn small" aria-disabled={busy} aria-label={`${confirming === c.number ? 'Confirming…' : 'Confirm this company:'} ${c.name}, ${c.number}`} onClick={() => { if (!busy) onConfirm(c.number) }}>{confirming === c.number ? 'Confirming…' : 'Confirm this company'}</button> },
       ]} />
       <p className="form-hint">{source}.{total > companies.length ? ' If the right one is not here, search with more of the name or with its number.' : ''}</p>
     </>
@@ -232,7 +246,6 @@ function Parent({ parent: p, busy, error, onAsk }: { parent: SupplierParent | nu
         {p.lei && <><dt>GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
         <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
-      {/* It stays in place while it works, so the keyboard does not lose it. */}
       {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
       {error && <p className="form-error" role="alert">Not checked. {error}</p>}
     </div>

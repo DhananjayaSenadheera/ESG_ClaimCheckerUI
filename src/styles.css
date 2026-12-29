@@ -858,7 +858,7 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 }
 @media (max-width: 640px) { .label-form textarea { font-size: 16px; } .label-send > * { flex: 1 1 100%; } }
 
-.label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'], .supplier-card .btn[aria-disabled='true'] { opacity: .6; cursor: default; }
+.btn[aria-disabled='true'] { opacity: .6; cursor: default; }
 
 /* A supplier: the facts about its registered company and its parent. */
 .supplier-card { padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
