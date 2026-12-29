@@ -858,7 +858,7 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 }
 @media (max-width: 640px) { .label-form textarea { font-size: 16px; } .label-send > * { flex: 1 1 100%; } }
 
-.label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'] { opacity: .6; cursor: default; }
+.label-form .btn[aria-disabled='true'], .label-failed .btn[aria-disabled='true'], .supplier-card .btn[aria-disabled='true'] { opacity: .6; cursor: default; }
 
 /* A supplier: the facts about its registered company and its parent. */
 .supplier-card { padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
@@ -866,3 +866,6 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .supplier-card dd { min-width: 0; overflow-wrap: anywhere; }
 .section-title:focus { outline: none; }
 .dt-wrap + .form-hint { margin-top: 12px; }
+section[aria-label='Which company is it?'] > .inline-form { margin-bottom: 24px; }
+section[aria-label='Which company is it?'] > .form-error { margin-bottom: 16px; }
+.cell-source { display: block; color: var(--text-muted); font-size: 12px; }

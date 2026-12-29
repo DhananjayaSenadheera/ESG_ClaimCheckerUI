@@ -2,7 +2,7 @@ import type { ApiResult } from './client'
 
 export type SupplierSummary = {
   id: string; name: string; companyNumber: string | null; legalName: string | null; status: string | null; statusDetail: string | null
-  checkedAt: string | null; parentOutcome: ParentOutcome | null; parentName: string | null
+  checkedAt: string | null; parentOutcome: ParentOutcome | null; parentName: string | null; parentCheckedAt: string | null
 }
 export type ParentOutcome = 'Found' | 'NoneNamed' | 'NoRecord'
 export type SupplierCompany = {
@@ -31,8 +31,8 @@ const STATUS: Record<string, string> = {
   'voluntary-arrangement': 'In a voluntary arrangement with creditors', 'insolvency-proceedings': 'In insolvency proceedings', 'converted-closed': 'Converted or closed',
 }
 const DETAIL: Record<string, string> = {
-  'active-proposal-to-strike-off': 'Active, may be struck off', 'transferred-from-uk': 'Moved out of the UK',
-  'petition-to-restore-dissolved': 'Dissolved, someone has asked to restore it', 'transformed-to-se': 'Became a European company', 'converted-to-plc': 'Became a public company',
+  'active-proposal-to-strike-off': 'may be struck off', 'transferred-from-uk': 'moved out of the UK',
+  'petition-to-restore-dissolved': 'someone has asked to restore it', 'transformed-to-se': 'became a European company', 'converted-to-plc': 'became a public company',
 }
 const TYPE: Record<string, string> = {
   ltd: 'Private limited company', plc: 'Public limited company', llp: 'Limited liability partnership', 'limited-partnership': 'Limited partnership',
@@ -41,9 +41,18 @@ const TYPE: Record<string, string> = {
 }
 
 export const companyType = (type: string) => TYPE[type] ?? plain(type)
-export const statusText = (status: string | null, detail: string | null = null) => (detail && (DETAIL[detail] ?? plain(detail))) || (status ? STATUS[status] ?? plain(status) : 'Not given')
+export const statusText = (status: string | null, detail: string | null = null) =>
+  (status ? STATUS[status] ?? plain(status) : 'Not given') + (detail ? `, ${DETAIL[detail] ?? plain(detail).toLowerCase()}` : '')
 export const statusTone = (status: string | null, detail: string | null = null) =>
   !status ? '' : ['dissolved', 'closed', 'converted-closed', 'removed'].includes(status) ? 'tone-bad' : ['active', 'open', 'registered'].includes(status) && !detail ? 'tone-ok' : 'tone-warn'
+
+/** What to know about the company's own GLEIF record. The states left out are those of a record in use. */
+export const leiNote = (status: string | null) =>
+  !status || ['ISSUED', 'PENDING_TRANSFER', 'PENDING_ARCHIVAL'].includes(status) ? ''
+    : status === 'LAPSED' ? ', not renewed, so it may be out of date' : `, which GLEIF marks as ${plain(status).toLowerCase()}, so it may be out of date`
+
+/** Words short enough to search with. A character of two halves is never cut in the middle: half of one cannot be sent. */
+export const searchWords = (s: string) => s.trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/, '')
 
 /** Why GLEIF names no parent, in the words of its reporting exceptions. */
 export function noParentReason(reason: string | null): string {
@@ -61,5 +70,3 @@ export function noParentReason(reason: string | null): string {
 
 export const parentText = (outcome: ParentOutcome | null, name: string | null) =>
   outcome === 'Found' ? name ?? '' : outcome === 'NoneNamed' ? 'No parent named' : outcome === 'NoRecord' ? 'No GLEIF record' : 'Not checked'
-
-export const checkedOn = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })

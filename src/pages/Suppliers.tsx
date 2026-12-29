@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { canEdit, useLoad } from '../api/companies'
-import { checkedOn, parentText, statusText, statusTone, type SupplierSummary, type SupplierView } from '../api/suppliers'
+import { dateAndTime } from '../api/dates'
+import { parentText, statusText, statusTone, type SupplierSummary, type SupplierView } from '../api/suppliers'
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
@@ -32,8 +33,9 @@ export function Suppliers() {
           { key: 'number', header: 'Company number', value: (s) => s.companyNumber, filter: 'text', cell: (s) => s.companyNumber ?? '—', width: '150px' },
           { key: 'status', header: 'Status', value: (s) => (s.companyNumber ? statusText(s.status, s.statusDetail) : null), filter: 'select',
             cell: (s) => (s.companyNumber ? <span className={`pill ${statusTone(s.status, s.statusDetail)}`}>{statusText(s.status, s.statusDetail)}</span> : '—') },
-          { key: 'parent', header: 'Parent', value: parent, filter: 'text', cell: (s) => parent(s) ?? '—' },
-          { key: 'checked', header: 'Companies House checked', value: (s) => s.checkedAt, cell: (s) => (s.checkedAt ? checkedOn(s.checkedAt) : '—'), width: '190px' },
+          { key: 'parent', header: 'Parent', value: parent, filter: 'text', cell: (s) => (!s.companyNumber ? '—' : !s.parentCheckedAt ? <span className="pill tone-warn">{parent(s)}</span>
+            : <>{parent(s)}<span className="cell-source">GLEIF, {dateAndTime(s.parentCheckedAt)}</span></>) },
+          { key: 'checked', header: 'Companies House checked', value: (s) => s.checkedAt, cell: (s) => (s.checkedAt ? dateAndTime(s.checkedAt) : '—'), width: '190px' },
         ]} />
       )}
     </>

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useLoad } from '../api/companies'
 import { calculate, esgUrl, replayScore, type CompanyEsg, type CompanyScore, type ScoreSummary, type TopicScore } from '../api/companyEsg'
+import { dateAndTime } from '../api/dates'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 import { Select } from '../components/Select'
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 const range = (s: { score: number; upper: number | null }) => (s.upper === null ? '—' : s.score === s.upper ? String(s.score) : `${s.score} to ${s.upper}`)
 const tone: Record<string, string> = { Strong: 'tone-ok', Fair: 'tone-warn', Weak: 'tone-bad' }
 
@@ -43,7 +43,7 @@ export function CompanyScoreCard({ companyId, view, editor, onScored }: { compan
           : <Score companyId={companyId} s={view.latest} editor={editor} />}
       {view.history.length > 1 && (
         <DataTable label="Scores so far" rows={view.history} rowKey={(h) => h.id} tools={false} columns={[
-          { key: 'at', header: 'Worked out', cell: (h: ScoreSummary) => when(h.at) },
+          { key: 'at', header: 'Worked out', cell: (h: ScoreSummary) => dateAndTime(h.at) },
           { key: 'year', header: 'Year', align: 'right', cell: (h) => h.year, width: '90px' },
           { key: 'score', header: 'Score', align: 'right', cell: (h) => h.score, width: '90px' },
           { key: 'range', header: 'Could be', align: 'right', cell: (h) => range(h), width: '120px' },
@@ -88,7 +88,7 @@ function Score({ companyId, s, editor }: { companyId: string; s: CompanyScore; e
             <span className="pill tone-warn">{s.answered - s.checked} only the company’s word</span>
             {s.sentBack > 0 && <span className="pill tone-bad">{s.sentBack} sent back, not counted</span>}
           </p>
-          <p className="form-hint">{s.pillars.map((p) => `${p.name} ${p.score}`).join(' · ')}. Worked out {when(s.at)}.</p>
+          <p className="form-hint">{s.pillars.map((p) => `${p.name} ${p.score}`).join(' · ')}. Worked out {dateAndTime(s.at)}.</p>
           {editor && <Replay key={s.id} companyId={companyId} scoreId={s.id} />}
         </div>
       </div>

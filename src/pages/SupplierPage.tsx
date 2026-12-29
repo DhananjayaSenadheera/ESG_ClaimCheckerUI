@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useParams } from 'react-router'
 import { api, type ApiResult } from '../api/client'
 import { canEdit, useLoad } from '../api/companies'
-import { formatRulingDate } from '../api/dates'
+import { dateAndTime, formatRulingDate } from '../api/dates'
 import {
-  checkedOn, companiesHouseRecord, companyType, gleifRecord, noParentReason, notChecked, statusText, statusTone,
+  companiesHouseRecord, companyType, gleifRecord, leiNote, noParentReason, notChecked, searchWords, statusText, statusTone,
   type Suggestions, type SupplierCompany, type SupplierParent, type SupplierView,
 } from '../api/suppliers'
 import { useSession } from '../auth/session'
@@ -12,7 +12,7 @@ import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 import { usePageTitle } from '../components/pageTitle'
 
-type Action = 'confirm' | 'withdraw' | 'company' | 'parent'
+type Action = 'confirm' | 'withdraw' | 'company'
 type Failed = { action: Action; error: string; unchecked: boolean }
 
 export function SupplierPage() {
@@ -24,27 +24,52 @@ function Supplier({ id }: { id: string }) {
   const { session } = useSession()
   const editor = session.state === 'signed-in' && canEdit(session.me.roles)
   const base = `/api/v1/suppliers/${encodeURIComponent(id)}`
-  const [load, reload] = useLoad<SupplierView>(base)
+  const [load] = useLoad<SupplierView>(base)
   const [changed, setChanged] = useState<SupplierView | null>(null)
   const [busy, setBusy] = useState<Action | null>(null)
   const [failed, setFailed] = useState<Failed | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  // The parent has its own state: it is looked up by itself, and that must neither hide what else happened nor block taking a wrong company back.
+  const [parentBusy, setParentBusy] = useState(0)
+  const [parentError, setParentError] = useState<{ step: number; error: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const parentHeading = useRef<HTMLHeadingElement>(null)
+  const alert = useRef<HTMLParagraphElement>(null)
 
   const loaded = load.state === 'ready' ? load.data : null
   // Whichever is newer: the page as it was loaded, or the answer to the last thing done here.
   const view = changed && (!loaded || changed.step >= loaded.step) ? changed : loaded
 
+  /** An answer can come in after a later one; the older decision is dropped. */
+  const show = useCallback((next: SupplierView) => setChanged((now) => (now && now.step > next.step ? now : next)), [])
+
+  /** Shows what is there now. When that cannot be read either, the page stays as it is. */
+  const refresh = useCallback(async () => {
+    const now = await api<SupplierView>(base)
+    if (now.ok) show(now.data)
+  }, [base, show])
+
   const run = useCallback(async (action: Action, call: () => Promise<ApiResult<SupplierView>>) => {
     setBusy(action); setFailed(null)
     const res = await call()
     setBusy(null)
-    if (res.ok) { setChanged(res.data); return true }
-    setFailed({ action, error: res.error, unchecked: notChecked(res) })
-    if (res.status === 409) { setChanged(null); reload() } // someone else decided first: show what they decided
+    if (res.ok) { show(res.data); return true }
+    // Without an answer from our own server a decision may have been saved, so "Not checked" could be wrong.
+    setFailed({ action, error: res.error, unchecked: notChecked(res) && (action === 'company' || res.status !== 0) })
+    // Someone else decided first, or nobody knows whether this was saved: show what is there now.
+    if (res.status === 409 || res.status === 0) void refresh()
+    setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
     return false
-  }, [reload])
+  }, [refresh, show])
 
-  const askParent = useCallback(() => run('parent', () => api<SupplierView>(`${base}/parent`, { method: 'POST' })), [base, run])
+  const askParent = useCallback(async (step: number) => {
+    setParentBusy(step); setParentError(null)
+    const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
+    setParentBusy((now) => (now === step ? 0 : now))
+    if (res.ok) { show(res.data); return }
+    setParentError({ step, error: res.error })
+    if (res.status === 409) void refresh()
+  }, [base, refresh, show])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
   const asked = useRef(0)
@@ -52,7 +77,7 @@ function Supplier({ id }: { id: string }) {
   useEffect(() => {
     if (!missing || asked.current === missing) return
     asked.current = missing
-    void askParent()
+    void askParent(missing)
   }, [missing, askParent])
 
   usePageTitle(view ? view.name : 'Supplier')
@@ -66,9 +91,9 @@ function Supplier({ id }: { id: string }) {
   async function decide(action: Action, call: () => Promise<ApiResult<SupplierView>>) {
     if (await run(action, call)) setTimeout(() => heading.current?.focus())
   }
-  const confirm = (companyNumber: string) => decide('confirm', () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } }))
+  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
   const problem = (action: Action) => failed?.action === action && (
-    <p className="form-error" role="alert">{failed.unchecked && action !== 'withdraw' ? 'Not checked. ' : ''}{failed.error}</p>
+    <p className="form-error" role="alert" ref={alert}>{failed.unchecked && action !== 'withdraw' ? 'Not checked. ' : ''}{failed.error}</p>
   )
 
   return (
@@ -83,7 +108,7 @@ function Supplier({ id }: { id: string }) {
             <Company company={view.company}>
               {editor && (
                 <div className="cell-actions">
-                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void run('company', () => api<SupplierView>(`${base}/company/check`, { method: 'POST' }))}>
+                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void run('company', () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' }))}>
                     {busy === 'company' ? 'Checking…' : 'Check again'}
                   </button>
                   <button type="button" className="btn" disabled={busy !== null} onClick={() => void decide('withdraw', () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' }))}>
@@ -95,16 +120,17 @@ function Supplier({ id }: { id: string }) {
             </Company>
           </section>
           <section aria-label="Parent company">
-            <h2 className="section-title">Parent company</h2>
-            <Parent parent={view.parent} busy={busy === 'parent'} error={failed?.action === 'parent' ? failed.error : null}
-              retry={editor ? <button type="button" className="btn" disabled={busy !== null} onClick={() => void askParent()}>{view.parent ? 'Check again' : 'Try again'}</button> : null} />
+            <h2 className="section-title" tabIndex={-1} ref={parentHeading}>Parent company</h2>
+            <p className="form-hint">From GLEIF, the global company ID register, by the company number.</p>
+            <Parent parent={view.parent} busy={parentBusy === view.step} error={parentError?.step === view.step ? parentError.error : null}
+              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
           </section>
         </>
       ) : (
         <section aria-label="Which company is it?">
           <h2 className="section-title" tabIndex={-1} ref={heading}>Which company is it?</h2>
           {editor
-            ? <Matches base={base} name={view.name} busy={busy !== null} onConfirm={(n) => void confirm(n)}>{problem('confirm')}{problem('withdraw')}{problem('company')}{problem('parent')}</Matches>
+            ? <Matches base={base} name={view.name} busy={busy !== null} confirming={busy === 'confirm' ? picked : null} onConfirm={(n) => void confirm(n)}>{problem('confirm')}{problem('withdraw')}{problem('company')}</Matches>
             : <div className="empty">An analyst or admin can look it up and confirm the company.</div>}
         </section>
       )}
@@ -112,31 +138,39 @@ function Supplier({ id }: { id: string }) {
   )
 }
 
-function Matches({ base, name, busy, onConfirm, children }: { base: string; name: string; busy: boolean; onConfirm: (number: string) => void; children: ReactNode }) {
-  const [words, setWords] = useState(name.slice(0, 200))
+type Confirming = { busy: boolean; confirming: string | null; onConfirm: (number: string) => void }
+
+function Matches({ base, name, children, ...confirming }: Confirming & { base: string; name: string; children: ReactNode }) {
+  const [words, setWords] = useState(searchWords(name))
   // The count makes "Search" ask again, even for the same words.
-  const [search, setSearch] = useState({ words: name.trim().length < 2 ? '' : name.slice(0, 200), n: 0 })
-  const ask = (w: string) => setSearch((s) => ({ words: w, n: s.n + 1 }))
+  const [search, setSearch] = useState({ words: searchWords(name).length < 2 ? '' : searchWords(name), n: 0 })
+  const [said, setSaid] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  const ask = (w: string) => { setSaid(''); setSearch((s) => ({ words: searchWords(w), n: s.n + 1 })) }
 
   return (
     <>
       <p className="form-hint">These are suggestions from Companies House. A similar name can be another company, so compare the number and the address with an invoice or contract.</p>
-      <form className="card inline-form registry-search" aria-label="Search Companies House" onSubmit={(e: FormEvent) => { e.preventDefault(); ask(words.trim()) }}>
-        <label className="field grow">Company name or number<input value={words} onChange={(e) => setWords(e.target.value)} maxLength={200} /></label>
+      <form className="card inline-form registry-search" aria-label="Search Companies House" onSubmit={(e: FormEvent) => { e.preventDefault(); ask(words) }}>
+        <label className="field grow">Company name or number<input ref={field} value={words} onChange={(e) => setWords(e.target.value)} maxLength={200} /></label>
         <button type="submit" className="btn" disabled={words.trim().length < 2}>Search</button>
       </form>
       {children}
-      {search.words && <Results key={search.n} url={`${base}/matches?q=${encodeURIComponent(search.words)}`} words={search.words} busy={busy} onConfirm={onConfirm} onRetry={() => ask(search.words)} />}
+      <p className="sr-only" role="status">{said}</p>
+      {search.words && <Results key={search.n} url={`${base}/matches?q=${encodeURIComponent(search.words)}`} words={search.words} onSaid={setSaid}
+        onRetry={() => { field.current?.focus(); ask(search.words) }} {...confirming} />}
     </>
   )
 }
 
-function Results({ url, words, busy, onConfirm, onRetry }: { url: string; words: string; busy: boolean; onConfirm: (number: string) => void; onRetry: () => void }) {
+function Results({ url, words, busy, confirming, onConfirm, onRetry, onSaid }: Confirming & { url: string; words: string; onRetry: () => void; onSaid: (text: string) => void }) {
   const [load] = useLoad<Suggestions>(url)
+  const found = load.state === 'ready' ? load.data.total : null
+  useEffect(() => { if (found !== null) onSaid(found === 0 ? 'No match found.' : `${found.toLocaleString('en-GB')} ${found === 1 ? 'suggestion' : 'suggestions'} found.`) }, [found, onSaid])
   if (load.state === 'loading') return <Loading label="Searching Companies House…" kind="table" />
   if (load.state === 'error') return <NotChecked error={load.error} retry={<button type="button" className="btn" onClick={onRetry}>Try again</button>} />
   const { companies, total, retrievedAt } = load.data
-  const source = `Companies House, searched ${checkedOn(retrievedAt)}`
+  const source = `Companies House, searched ${dateAndTime(retrievedAt)}`
   if (companies.length === 0) return <div className="empty">Companies House has no match for “{words}”. Try the full legal name or the company number. A company from outside the UK is usually not in this register.<br />{source}</div>
   return (
     <>
@@ -146,7 +180,7 @@ function Results({ url, words, busy, onConfirm, onRetry }: { url: string; words:
         { key: 'status', header: 'Status', cell: (c) => <span className={`pill ${statusTone(c.status)}`}>{statusText(c.status)}</span> },
         { key: 'since', header: 'Registered on', width: '130px', cell: (c) => formatRulingDate(c.incorporatedOn) },
         { key: 'address', header: 'Address', cell: (c) => c.address ?? '—' },
-        { key: 'act', header: '', width: '190px', cell: (c) => <button type="button" className="btn small" disabled={busy} aria-label={`Confirm this company: ${c.name}, ${c.number}`} onClick={() => onConfirm(c.number)}>Confirm this company</button> },
+        { key: 'act', header: '', width: '190px', cell: (c) => <button type="button" className="btn small" disabled={busy} aria-label={`${confirming === c.number ? 'Confirming…' : 'Confirm this company:'} ${c.name}, ${c.number}`} onClick={() => onConfirm(c.number)}>{confirming === c.number ? 'Confirming…' : 'Confirm this company'}</button> },
       ]} />
       <p className="form-hint">{source}.{total > companies.length ? ' If the right one is not here, search with more of the name or with its number.' : ''}</p>
     </>
@@ -157,7 +191,7 @@ function NotChecked({ error, retry }: { error: string | null; retry: ReactNode }
   return (
     <div className="card supplier-card">
       <span className="pill tone-warn">Not checked</span>
-      <p role={error ? 'alert' : undefined}>{error ?? 'Nobody has looked this up yet. An analyst or admin can do it.'}</p>
+      <p role={error ? 'alert' : undefined}>{error ?? (retry ? 'This was not looked up yet.' : 'Nobody has looked this up yet. An analyst or admin can do it.')}</p>
       {retry}
     </div>
   )
@@ -174,19 +208,19 @@ function Company({ company: c, children }: { company: SupplierCompany; children:
         {c.incorporatedOn && <><dt>Registered on</dt><dd>{formatRulingDate(c.incorporatedOn)}</dd></>}
         {c.ceasedOn && <><dt>Ended on</dt><dd>{formatRulingDate(c.ceasedOn)}</dd></>}
         {c.address && <><dt>Address</dt><dd>{c.address}</dd></>}
-        <dt>Source</dt><dd>Companies House, checked {checkedOn(c.retrievedAt)}</dd>
-        <dt>Confirmed by</dt><dd>{c.confirmedBy}, {checkedOn(c.confirmedAt)}</dd>
+        <dt>Source</dt><dd>Companies House, checked {dateAndTime(c.retrievedAt)}</dd>
+        <dt>Confirmed by</dt><dd>{c.confirmedBy}, {dateAndTime(c.confirmedAt)}</dd>
       </dl>
       {children}
     </div>
   )
 }
 
-function Parent({ parent: p, busy, error, retry }: { parent: SupplierParent | null; busy: boolean; error: string | null; retry: ReactNode }) {
-  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={error} retry={retry} />
+function Parent({ parent: p, busy, error, onAsk }: { parent: SupplierParent | null; busy: boolean; error: string | null; onAsk: (() => void) | null }) {
+  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={error} retry={onAsk && <button type="button" className="btn" onClick={onAsk}>Try again</button>} />
   return (
     <div className="card supplier-card">
-      {p.outcome === 'NoRecord' && <p>GLEIF, the global company ID register, has no record with this company number. Many companies have none, so it may still have a parent.</p>}
+      {p.outcome === 'NoRecord' && <p>GLEIF has no record with this company number. Many companies have none, so it may still have a parent.</p>}
       {p.outcome === 'NoneNamed' && <p>GLEIF names no parent. {noParentReason(p.reason)}</p>}
       <dl className="coverage-facts">
         {p.outcome === 'Found' && (
@@ -195,10 +229,11 @@ function Parent({ parent: p, busy, error, retry }: { parent: SupplierParent | nu
             <dd>{p.parentLei ? <a className="link" href={gleifRecord(p.parentLei)} target="_blank" rel="noopener noreferrer">{p.name}</a> : p.name}{p.country ? ` (${p.country})` : ''}</dd>
           </>
         )}
-        {p.lei && <><dt>GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{p.leiStatus === 'LAPSED' ? ', not renewed, so it may be out of date' : ''}</dd></>}
-        <dt>Source</dt><dd>GLEIF, checked {checkedOn(p.retrievedAt)}</dd>
+        {p.lei && <><dt>GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
+        <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
-      {retry && <div className="cell-actions">{busy ? <span className="form-hint" role="status">Checking…</span> : retry}</div>}
+      {/* It stays in place while it works, so the keyboard does not lose it. */}
+      {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
       {error && <p className="form-error" role="alert">Not checked. {error}</p>}
     </div>
   )

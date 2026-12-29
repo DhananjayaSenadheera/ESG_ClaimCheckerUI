@@ -1,10 +1,10 @@
 import { StrictMode } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { noParentReason, statusText, statusTone } from './api/suppliers'
+import { leiNote, noParentReason, statusText, statusTone } from './api/suppliers'
 import { SessionProvider } from './auth/SessionProvider'
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>
@@ -46,15 +46,15 @@ const search = `GET ${S}/s1/matches?q=Hazel`
 
 describe('supplier list', () => {
   it('tells a confirmed supplier from one that is not, and "not checked" from "no parent"', async () => {
-    const row = { id: 's1', name: 'Hazel', companyNumber: '01234567', legalName: 'HAZEL KNITWEAR LIMITED', status: 'active', statusDetail: 'active-proposal-to-strike-off', checkedAt: at, parentOutcome: null, parentName: null }
+    const row = { id: 's1', name: 'Hazel', companyNumber: '01234567', legalName: 'HAZEL KNITWEAR LIMITED', status: 'active', statusDetail: 'active-proposal-to-strike-off', checkedAt: at, parentOutcome: null, parentName: null, parentCheckedAt: null }
     fakeApi(['Viewer'], { [`GET ${S}`]: () => json(200, [row,
-      { ...row, id: 's2', name: 'Moss', parentOutcome: 'NoneNamed' },
-      { id: 's3', name: 'New one', companyNumber: null, legalName: null, status: null, statusDetail: null, checkedAt: null, parentOutcome: null, parentName: null }]) })
+      { ...row, id: 's2', name: 'Moss', parentOutcome: 'NoneNamed', parentCheckedAt: at },
+      { id: 's3', name: 'New one', companyNumber: null, legalName: null, status: null, statusDetail: null, checkedAt: null, parentOutcome: null, parentName: null, parentCheckedAt: null }]) })
     renderAt('/suppliers')
     const table = await screen.findByRole('table', { name: 'Your suppliers' })
     const cells = (name: string) => within(within(table).getByRole('link', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)
     expect(cells('Hazel').slice(1, 5)).toEqual(['HAZEL KNITWEAR LIMITED', '01234567', 'Active, may be struck off', 'Not checked'])
-    expect(cells('Moss')[4]).toBe('No parent named')
+    expect(cells('Moss')[4]).toMatch(/^No parent namedGLEIF, 29 Dec 2026/)
     expect(cells('New one').slice(1)).toEqual(['Not confirmed', '—', '—', '—', '—'])
     expect(screen.queryByRole('form', { name: 'Add a supplier' })).not.toBeInTheDocument()
   })
@@ -82,7 +82,7 @@ describe('supplier page', () => {
     const asked = fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => json(200, bare), [search]: () => json(200, hits),
       [`PUT ${S}/s1/company`]: (init) => { expect(JSON.parse(String(init?.body))).toEqual({ companyNumber: '01234567', step: 0 }); return json(200, confirmed) },
-      [`POST ${S}/s1/parent`]: () => json(200, { ...confirmed, parent }),
+      [`POST ${S}/s1/parent?step=1`]: () => json(200, { ...confirmed, parent }),
     })
     renderAt('/suppliers/s1')
     const pick = await screen.findByRole('button', { name: 'Confirm this company: HAZEL KNITWEAR LIMITED, 01234567' })
@@ -96,7 +96,7 @@ describe('supplier page', () => {
     expect(top).toHaveAttribute('href', 'https://search.gleif.org/#/record/HAZEL000000000000009')
     expect(screen.getByRole('region', { name: 'Parent company' })).toHaveTextContent(/Top parent.*\(IE\).*not renewed.*GLEIF, checked 29 Dec 2026/)
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Registered company' })).toHaveFocus())
-    expect(asked.filter((a) => a.startsWith('POST'))).toEqual([`POST ${S}/s1/parent`]) // once, also in strict mode
+    expect(asked.filter((a) => a.startsWith('POST'))).toEqual([`POST ${S}/s1/parent?step=1`]) // once, also in strict mode
   })
 
   it.each([
@@ -142,6 +142,123 @@ describe('supplier page', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
   })
 
+  it('keeps saying so when the parent of that company is still to be looked up', async () => {
+    let views = 0
+    const other = { ...confirmed, company: { ...company, number: 'SC012345', legalName: 'OTHER LIMITED' } }
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, views++ < 2 ? bare : other),
+      [search]: () => json(200, hits), [`PUT ${S}/s1/company`]: () => json(409, { error: 'Someone else changed this supplier in the meantime.' }),
+      [`POST ${S}/s1/parent?step=1`]: () => json(200, { ...other, parent }),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    expect(await screen.findByRole('link', { name: 'HAZEL HOLDINGS DAC' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
+  })
+
+  it('never goes back to an older decision while it loads the newer one', async () => {
+    let views = 0
+    let show: (r: Response) => void = () => {}
+    const asked = fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => (views++ < 2 ? json(200, bare) : new Promise<Response>((done) => { show = done })),
+      [search]: () => json(200, hits), [`PUT ${S}/s1/company`]: () => json(200, { ...confirmed, parent }),
+      [`DELETE ${S}/s1/company?step=1`]: () => json(409, { error: 'Someone else changed this supplier in the meantime.' }),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this supplier')
+    expect(screen.queryByText(/Not confirmed yet/)).not.toBeInTheDocument()
+    expect(asked.filter((a) => a === search)).toHaveLength(2) // strict mode's two, and none after
+    show(json(200, { ...confirmed, step: 3, company: { ...company, legalName: 'OTHER LIMITED' }, parent }))
+    expect(await screen.findByText('Confirmed as OTHER LIMITED, 01234567.')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a refusal', () => json(409, { error: 'Someone else changed this supplier in the meantime.' })],
+    ['a parent', () => json(200, { ...confirmed, parent })],
+  ])('lets a wrong company be taken back while the parent is still being looked up, and drops %s that comes after', async (_, late) => {
+    let answer: (r: Response) => void = () => {}
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, confirmed), [search]: () => json(200, hits),
+      [`POST ${S}/s1/parent?step=1`]: () => new Promise<Response>((done) => { answer = done }),
+      [`DELETE ${S}/s1/company?step=1`]: () => json(200, { ...bare, step: 2 }),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
+    expect(await screen.findByRole('table', { name: 'First 2 of 57 suggestions' })).toBeInTheDocument()
+    await act(async () => answer(late()))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/Not confirmed yet/)).toBeInTheDocument()
+  })
+
+  it('keeps the reason why the parent is not checked when the company is checked again', async () => {
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, confirmed), [`POST ${S}/s1/company/check?step=1`]: () => json(200, confirmed),
+      [`POST ${S}/s1/parent?step=1`]: () => json(503, { error: 'GLEIF did not answer. Try again later.' }),
+    })
+    renderAt('/suppliers/s1')
+    const box = await screen.findByRole('region', { name: 'Parent company' })
+    await within(box).findByText(/GLEIF did not answer/)
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled())
+    expect(box).toHaveTextContent('GLEIF did not answer.')
+    expect(box).not.toHaveTextContent('Nobody has looked this up yet')
+  })
+
+  it('shows what was saved when the answer to a confirmation is lost', async () => {
+    let saved = false
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, saved ? { ...confirmed, parent } : bare), [search]: () => json(200, hits),
+      [`PUT ${S}/s1/company`]: () => { saved = true; return new Response('{"id":"s1","na', { status: 200 }) },
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    expect(await screen.findByText('Confirmed as HAZEL KNITWEAR LIMITED, 01234567.')).toBeInTheDocument()
+    expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument()
+  })
+
+  it('stays as it is when the network goes away', async () => {
+    let down = false
+    const gone = () => { throw new TypeError('offline') }
+    fakeApi(['Analyst'], { [`GET ${S}/s1`]: () => (down ? gone() : json(200, { ...confirmed, parent })), [`POST ${S}/s1/company/check?step=1`]: gone })
+    renderAt('/suppliers/s1')
+    await screen.findByText('HAZEL HOLDINGS DAC')
+    down = true
+    await userEvent.click(within(screen.getByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not checked. Could not reach the server.')
+    expect(screen.getByText('HAZEL HOLDINGS DAC')).toBeInTheDocument()
+  })
+
+  it('opens a supplier whose long name would be cut in the middle of a character', async () => {
+    const name = `${'x'.repeat(199)}\u{1F331} and more`
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, { ...bare, name }), [`GET ${S}/s1/matches?q=${'x'.repeat(199)}`]: () => json(200, { ...hits, total: 0, companies: [] }),
+    })
+    renderAt('/suppliers/s1')
+    expect(await screen.findByText(/Companies House has no match/)).toBeInTheDocument()
+  })
+
+  it('says which company is being confirmed, and tells a screen reader how a search ended', async () => {
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, bare), [search]: () => json(200, hits), [`PUT ${S}/s1/company`]: () => new Promise<Response>(() => {}),
+      [`GET ${S}/s1/matches?q=Moss`]: () => json(200, { ...hits, total: 0, companies: [] }),
+    })
+    renderAt('/suppliers/s1')
+    const pick = await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ })
+    expect(screen.getByText('57 suggestions found.')).toHaveAttribute('role', 'status')
+    const words = screen.getByLabelText('Company name or number')
+    await userEvent.clear(words)
+    await userEvent.type(words, 'Moss{Enter}')
+    expect(await screen.findByText('No match found.')).toHaveAttribute('role', 'status')
+    await userEvent.clear(words)
+    await userEvent.type(words, 'Hazel{Enter}')
+    expect(pick).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    expect(await screen.findByText('Confirming…')).toBeInTheDocument()
+    expect(screen.getAllByText('Confirm this company')).toHaveLength(1) // the other row
+  })
+
   it('stays unconfirmed when the register does not answer', async () => {
     fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => json(200, bare), [search]: () => json(200, hits),
@@ -156,7 +273,7 @@ describe('supplier page', () => {
   it('takes a confirmation back and keeps the facts when checking again fails', async () => {
     fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }), [search]: () => json(200, hits),
-      [`POST ${S}/s1/company/check`]: () => json(503, { error: 'Companies House did not answer.' }),
+      [`POST ${S}/s1/company/check?step=1`]: () => json(503, { error: 'Companies House did not answer.' }),
       [`DELETE ${S}/s1/company?step=1`]: () => json(200, { ...bare, step: 2 }),
     })
     renderAt('/suppliers/s1')
@@ -173,7 +290,7 @@ describe('supplier page', () => {
     let down = true
     const asked = fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => json(200, confirmed),
-      [`POST ${S}/s1/parent`]: () => (down ? json(503, { error: 'GLEIF did not answer. Try again later.' })
+      [`POST ${S}/s1/parent?step=1`]: () => (down ? json(503, { error: 'GLEIF did not answer. Try again later.' })
         : json(200, { ...confirmed, parent: { ...parent, outcome: 'NoneNamed', kind: null, parentLei: null, name: null, country: null, reason: 'NON_CONSOLIDATING' } })),
     })
     renderAt('/suppliers/s1')
@@ -205,6 +322,8 @@ describe('supplier page', () => {
 it('puts the registers\' codes in plain words, also ones it does not know', () => {
   expect([statusText('active'), statusText('liquidation'), statusText(null), statusText('some-new_code')]).toEqual(['Active', 'In liquidation', 'Not given', 'Some new code'])
   expect([statusTone('active'), statusTone('active', 'active-proposal-to-strike-off'), statusTone('dissolved'), statusTone(null)]).toEqual(['tone-ok', 'tone-warn', 'tone-bad', ''])
+  expect([statusText('closed', 'some-new_detail'), statusText('dissolved', 'petition-to-restore-dissolved')]).toEqual(['Closed, some new detail', 'Dissolved, someone has asked to restore it'])
+  expect([leiNote('ISSUED'), leiNote('PENDING_TRANSFER'), leiNote(null), leiNote('LAPSED'), leiNote('RETIRED')]).toEqual(['', '', '', ', not renewed, so it may be out of date', ', which GLEIF marks as retired, so it may be out of date'])
   expect(noParentReason('NATURAL_PERSONS')).toMatch(/controlled by people/)
   expect(noParentReason('NON_PUBLIC')).toMatch(/may have a parent/)
   expect(noParentReason('SOMETHING_NEW')).toBe('Reason given: Something new.')
