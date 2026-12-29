@@ -862,6 +862,8 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* A supplier: the facts about its registered company and its parent. */
 .supplier-card { padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.form-hint + .supplier-card { margin-top: 12px; }
+.cell-address { display: block; min-width: 220px; } /* a phone would squeeze it to one word a line */
 .supplier-card p { margin: 0; }
 .supplier-card dd { min-width: 0; overflow-wrap: anywhere; }
 .section-title:focus { outline: none; }

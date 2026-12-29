@@ -195,7 +195,7 @@ function Results({ url, words, busy, confirming, onConfirm, onRetry, onSaid }: C
         { key: 'number', header: 'Number', width: '120px', cell: (c) => <a className="link" href={companiesHouseRecord(c.number)} target="_blank" rel="noopener noreferrer">{c.number}</a> },
         { key: 'status', header: 'Status', cell: (c) => <span className={`pill ${statusTone(c.status)}`}>{statusText(c.status)}</span> },
         { key: 'since', header: 'Registered on', width: '130px', cell: (c) => formatRulingDate(c.incorporatedOn) },
-        { key: 'address', header: 'Address', cell: (c) => c.address ?? '—' },
+        { key: 'address', header: 'Address', cell: (c) => (c.address ? <span className="cell-address">{c.address}</span> : '—') },
         { key: 'act', header: '', width: '190px', cell: (c) => <button type="button" className="btn small" aria-disabled={busy} aria-label={`${confirming === c.number ? 'Confirming…' : 'Confirm this company:'} ${c.name}, ${c.number}`} onClick={() => { if (!busy) onConfirm(c.number) }}>{confirming === c.number ? 'Confirming…' : 'Confirm this company'}</button> },
       ]} />
       <p className="form-hint">{source}.{total > companies.length ? ' If the right one is not here, search with more of the name or with its number.' : ''}</p>
