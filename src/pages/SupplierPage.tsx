@@ -4,7 +4,7 @@ import { api, type ApiResult } from '../api/client'
 import { canEdit, useLoad } from '../api/companies'
 import { dateAndTime, formatRulingDate } from '../api/dates'
 import {
-  companiesHouseRecord, companyType, gleifRecord, leiNote, newest, noParentReason, notChecked, parentText, searchWords, statusText, statusTone,
+  companiesHouseRecord, companyType, gleifRecord, leiNote, newest, noParentReason, parentText, searchWords, statusText, statusTone,
   type Suggestions, type SupplierCompany, type SupplierParent, type SupplierView,
 } from '../api/suppliers'
 import { useSession } from '../auth/session'
@@ -13,13 +13,23 @@ import { Loading } from '../components/Loading'
 import { usePageTitle } from '../components/pageTitle'
 
 type Action = 'confirm' | 'withdraw' | 'company'
-type Failed = { action: Action; error: string; unchecked: boolean }
+/** `step`: the decision it is about, or null when it still matters after another one. */
+type Failed = { action: Action; error: string; silent: boolean; lost: boolean; step: number | null }
 
 /** Someone else decided first, or nobody knows whether this was saved: what is there now must be read again. */
 const unsure = (status: number) => status === 409 || status === 0 || status >= 500
+/** No usable answer came back, so it may have been done all the same. */
+const lost = (status: number) => status === 0 || (status >= 500 && status !== 503)
 
-/** The register itself did not answer (our server's 503) or was not asked (429): nothing was saved then. After any other failure only the answer can be lost. */
-const answerLost = (status: number) => status !== 503 && status !== 429
+/** The register itself did not answer (our server's 503) or was not asked (429): nothing was saved. */
+const registerSilent = (status: number) => status === 503 || status === 429
+
+/**
+ * What to say when a check failed. When no usable answer came back, nobody knows whether it was done, and facts that are newer now can
+ * be someone else's check. So the page says that, and of when the facts are that it shows.
+ */
+const checkFailed = (f: { error: string; lost: boolean }, factsAt?: string) =>
+  f.lost && factsAt ? `No usable answer came back. ${f.error} What you see is the check of ${dateAndTime(factsAt)}.` : `Not checked. ${f.error}`
 
 const companySaid = (c: SupplierCompany) => `Companies House checked. Status: ${statusText(c.status, c.statusDetail)}.`
 const parentSaid = (p: SupplierParent) => (p.outcome === 'Found' ? `Parent company found: ${p.name}.` : `GLEIF checked. ${parentText(p.outcome, p.name)}.`)
@@ -40,7 +50,7 @@ function Supplier({ id }: { id: string }) {
   const [picked, setPicked] = useState<string | null>(null)
   // The parent has its own state: it is looked up by itself, and that must neither hide what else happened nor block taking a wrong company back.
   const [parentBusy, setParentBusy] = useState(0)
-  const [parentError, setParentError] = useState<{ step: number; error: string } | null>(null)
+  const [parentError, setParentError] = useState<{ step: number; error: string; lost: boolean } | null>(null)
   // For a screen reader: how a lookup ended, which otherwise only shows as changed text. Nothing about an earlier decision.
   const [said, setSaid] = useState<{ step: number; text: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -57,10 +67,9 @@ function Supplier({ id }: { id: string }) {
   const refresh = useCallback(async () => {
     const now = await api<SupplierView>(base)
     if (now.ok) show(now.data)
-    return now.ok ? now.data : null
   }, [base, show])
 
-  const run = useCallback(async (action: Action, seen: SupplierView, call: () => Promise<ApiResult<SupplierView>>) => {
+  const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) => {
     setBusy(action); setFailed(null); setSaid(null)
     const res = await call()
     setBusy(null)
@@ -69,23 +78,14 @@ function Supplier({ id }: { id: string }) {
       if (action === 'company' && res.data.company) setSaid({ step: res.data.step, text: companySaid(res.data.company) })
       return true
     }
-    // Our own server says 503 when a register did not answer, and then nothing was saved. After another failure a decision may
-    // have been saved, so "Not checked" could be wrong.
-    const mine: Failed = { action, error: res.error, unchecked: notChecked(res) && (action === 'company' || !answerLost(res.status)) }
-    setFailed(mine)
+    // A check is about one company: once another is confirmed, its failure says nothing any more. "Someone else changed this" still does.
+    setFailed({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' && res.status !== 409 ? seen : null })
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
-    const now = unsure(res.status) ? await refresh() : null
-    // Only the answer was lost, or another company was confirmed since: "Not checked" would be wrong beside what is there now.
-    // A later try has its own failure, which stays.
-    const saved = now?.step === seen.step && answerLost(res.status) && now.company && now.company.retrievedAt !== seen.company?.retrievedAt ? now.company : null
-    if (action === 'company' && mine.unchecked && now && (saved || now.step !== seen.step)) {
-      setFailed((f) => (f === mine ? null : f))
-      if (saved) setSaid({ step: now.step, text: companySaid(saved) })
-    }
+    if (unsure(res.status)) await refresh()
     return false
   }, [refresh, show])
 
-  const askParent = useCallback(async (step: number, seen?: string) => {
+  const askParent = useCallback(async (step: number) => {
     setParentBusy(step); setSaid(null); setParentError((e) => (e && e.step > step ? e : null))
     const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
     setParentBusy((now) => (now === step ? 0 : now))
@@ -96,13 +96,8 @@ function Supplier({ id }: { id: string }) {
       return
     }
     // A failure about an earlier decision never replaces one about a later one.
-    const mine = { step, error: res.error }
-    setParentError((e) => (e && e.step > step ? e : mine))
-    const now = unsure(res.status) ? await refresh() : null
-    if (now?.step === step && now.parent && now.parent.retrievedAt !== seen && answerLost(res.status)) {
-      setParentError((e) => (e === mine ? null : e))
-      setSaid({ step, text: parentSaid(now.parent) })
-    }
+    setParentError((e) => (e && e.step > step ? e : { step, error: res.error, lost: lost(res.status) }))
+    if (unsure(res.status)) await refresh()
   }, [base, refresh, show])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
@@ -122,13 +117,15 @@ function Supplier({ id }: { id: string }) {
   }
 
   /** When the button that was pressed goes away, the keyboard moves to the part that changed. */
-  async function decide(action: Action, seen: SupplierView, call: () => Promise<ApiResult<SupplierView>>) {
+  async function decide(action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) {
     const done = await run(action, seen, call)
     setTimeout(() => { if (done || document.activeElement === document.body) heading.current?.focus() })
   }
-  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', view, () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
-  const problem = (action: Action) => failed?.action === action && (
-    <p className="form-error" role="alert" ref={alert}>{failed.unchecked && action !== 'withdraw' ? 'Not checked. ' : ''}{failed.error}</p>
+  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', view.step, () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
+  const problem = (action: Action) => failed?.action === action && (failed.step ?? view.step) === view.step && (
+    <p className="form-error" role="alert" ref={alert}>
+      {(failed.silent && action !== 'withdraw') || (failed.lost && action === 'company') ? checkFailed(failed, view.company?.retrievedAt) : failed.error}
+    </p>
   )
 
   return (
@@ -144,10 +141,10 @@ function Supplier({ id }: { id: string }) {
             <Company company={view.company}>
               {editor && (
                 <div className="cell-actions">{/* They stay in place while one works, so the keyboard does not lose them. */}
-                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? run('company', view, () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' })))}>
+                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? run('company', view.step, () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' })))}>
                     {busy === 'company' ? 'Checking…' : 'Check again'}
                   </button>
-                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? decide('withdraw', view, () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })))}>
+                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? decide('withdraw', view.step, () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })))}>
                     {busy === 'withdraw' ? 'Taking back…' : 'This is the wrong company'}
                   </button>
                 </div>
@@ -158,8 +155,8 @@ function Supplier({ id }: { id: string }) {
           <section aria-label="Parent company">
             <h2 className="section-title" tabIndex={-1} ref={parentHeading}>Parent company</h2>
             <p className="form-hint">From GLEIF, the global company ID register, by the company number.</p>
-            <Parent parent={view.parent} busy={parentBusy === view.step} error={parentError?.step === view.step ? parentError.error : null}
-              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step, view.parent?.retrievedAt) } : null} />
+            <Parent parent={view.parent} busy={parentBusy === view.step} failed={parentError?.step === view.step ? parentError : null}
+              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
           </section>
         </>
       ) : (
@@ -252,8 +249,8 @@ function Company({ company: c, children }: { company: SupplierCompany; children:
   )
 }
 
-function Parent({ parent: p, busy, error, onAsk }: { parent: SupplierParent | null; busy: boolean; error: string | null; onAsk: (() => void) | null }) {
-  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={error} retry={onAsk && <button type="button" className="btn" onClick={onAsk}>Try again</button>} />
+function Parent({ parent: p, busy, failed, onAsk }: { parent: SupplierParent | null; busy: boolean; failed: { error: string; lost: boolean } | null; onAsk: (() => void) | null }) {
+  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={failed?.error ?? null} retry={onAsk && <button type="button" className="btn" onClick={onAsk}>Try again</button>} />
   return (
     <div className="card supplier-card">
       {p.outcome === 'NoRecord' && <p>GLEIF has no record with this company number. Many companies have none, so it may still have a parent.</p>}
@@ -269,7 +266,7 @@ function Parent({ parent: p, busy, error, onAsk }: { parent: SupplierParent | nu
         <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
       {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
-      {error && <p className="form-error" role="alert">Not checked. {error}</p>}
+      {failed && <p className="form-error" role="alert">{checkFailed(failed, p.retrievedAt)}</p>}
     </div>
   )
 }

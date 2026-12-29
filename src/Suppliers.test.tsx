@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { dateAndTime } from './api/dates'
 import { leiNote, newest, noParentReason, statusText, statusTone, type SupplierView } from './api/suppliers'
 import { SessionProvider } from './auth/SessionProvider'
 
@@ -263,7 +264,7 @@ describe('supplier page', () => {
     await screen.findByText('HAZEL HOLDINGS DAC')
     down = true
     await userEvent.click(within(screen.getByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not checked. Could not reach the server.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^No usable answer came back\. Could not reach the server\..* What you see is the check of 29 Dec 2026, \d\d:\d\d\.$/)
     expect(screen.getByText('HAZEL HOLDINGS DAC')).toBeInTheDocument()
   })
 
@@ -362,21 +363,69 @@ describe('supplier page', () => {
     await waitFor(() => expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument())
   })
 
-  it('tells a screen reader that the facts came in after all when only the answer was lost', async () => {
+  it('says that no answer came back, and of when the facts are, when nobody knows whether it was checked', async () => {
+    // Someone else checked at 12:05; our own try never got there. The page must not pass their check off as ours.
     let now = { ...confirmed, parent } as SupplierView
-    const lost = (next: Partial<SupplierView>) => () => { now = { ...now, ...next }; return new Response('<html>', { status: 504 }) }
+    const later = '2026-12-29T12:05:00Z'
     fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => json(200, now),
-      [`POST ${S}/s1/company/check?step=1`]: lost({ company: { ...company, status: 'liquidation', retrievedAt: '2026-12-29T12:05:00Z' } }),
-      [`POST ${S}/s1/parent?step=1`]: lost({ parent: { ...parent, name: 'NEW HOLDINGS DAC', retrievedAt: '2026-12-29T12:05:00Z' } as SupplierView['parent'] }),
+      [`POST ${S}/s1/company/check?step=1`]: () => { now = { ...now, company: { ...company, status: 'liquidation', retrievedAt: later } }; return new Response('<html>', { status: 502 }) },
+      [`POST ${S}/s1/parent?step=1`]: () => { now = { ...now, parent: { ...parent, name: 'NEW HOLDINGS DAC', retrievedAt: later } as SupplierView['parent'] }; return new Response('<html>', { status: 500 }) },
     })
     renderAt('/suppliers/s1')
     const box = (name: string) => within(screen.getByRole('region', { name }))
     await screen.findByText('HAZEL HOLDINGS DAC')
+    const at = dateAndTime(later)
     await userEvent.click(box('Registered company').getByRole('button', { name: 'Check again' }))
-    expect(await screen.findByText('Companies House checked. Status: In liquidation.')).toHaveAttribute('role', 'status')
+    expect(await screen.findByText('In liquidation')).toBeInTheDocument()
+    expect(box('Registered company').getByRole('alert')).toHaveTextContent(`No usable answer came back. Something went wrong (502). Try again. What you see is the check of ${at}.`)
     await userEvent.click(box('Parent company').getByRole('button', { name: 'Check again' }))
-    expect(await screen.findByText('Parent company found: NEW HOLDINGS DAC.')).toHaveAttribute('role', 'status')
+    expect(await screen.findByText('NEW HOLDINGS DAC')).toBeInTheDocument()
+    expect(box('Parent company').getByRole('alert')).toHaveTextContent(`No usable answer came back. Something went wrong (500). Try again. What you see is the check of ${at}.`)
+    expect(screen.queryByText(/Companies House checked|Parent company found/)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about an older read that comes in after a later try', async () => {
+    let read: (r: Response) => void = () => {}
+    let tries = 0
+    let slow = false
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => (slow ? new Promise<Response>((done) => { read = done }) : json(200, { ...confirmed, parent })),
+      [`POST ${S}/s1/company/check?step=1`]: () => (tries++ ? json(200, { ...confirmed, parent, company: { ...company, status: 'liquidation', retrievedAt: '2026-12-29T12:09:00Z' } }) : new Response('<html>', { status: 504 })),
+    })
+    renderAt('/suppliers/s1')
+    await screen.findByText('HAZEL HOLDINGS DAC')
+    slow = true
+    const again = () => within(screen.getByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' })
+    await userEvent.click(again())
+    await screen.findByText(/No usable answer came back/)
+    await userEvent.click(again())
+    expect(await screen.findByText('Companies House checked. Status: In liquidation.')).toHaveAttribute('role', 'status')
+    await act(async () => read(json(200, { ...confirmed, parent, company: { ...company, retrievedAt: '2026-12-29T12:05:00Z' } })))
+    expect(screen.getByText('Companies House checked. Status: In liquidation.')).toBeInTheDocument()
+    expect(screen.getByText('In liquidation')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not put the failure of a later try beside a company confirmed meanwhile', async () => {
+    let read: (r: Response) => void = () => {}
+    let tries = 0
+    let slow = false
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => (slow ? new Promise<Response>((done) => { read = done }) : json(200, { ...confirmed, parent })),
+      [`POST ${S}/s1/company/check?step=1`]: () => (tries++ ? json(429, { error: 'Too many lookups.' }) : new Response('<html>', { status: 504 })),
+    })
+    renderAt('/suppliers/s1')
+    await screen.findByText('HAZEL HOLDINGS DAC')
+    slow = true
+    const again = () => within(screen.getByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' })
+    await userEvent.click(again())
+    await screen.findByText(/No usable answer came back/)
+    await userEvent.click(again())
+    expect(await screen.findByText('Not checked. Too many lookups.')).toBeInTheDocument()
+    await act(async () => read(json(200, { ...confirmed, step: 3, parent, company: { ...company, number: 'SC012345', legalName: 'OTHER LIMITED' } })))
+    expect(screen.getByText('Confirmed as OTHER LIMITED, SC012345.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('keeps saying "not checked" when a register did not answer, also when someone else checked it meanwhile', async () => {

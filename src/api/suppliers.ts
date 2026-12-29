@@ -1,4 +1,3 @@
-import type { ApiResult } from './client'
 
 export type SupplierSummary = {
   id: string; name: string; companyNumber: string | null; legalName: string | null; status: string | null; statusDetail: string | null
@@ -27,9 +26,6 @@ export function newest(now: SupplierView | null, next: SupplierView): SupplierVi
   return { ...next, company: later(now.company, next.company), parent: later(now.parent, next.parent) }
 }
 export type Suggestions = { retrievedAt: string; total: number; companies: { number: string; name: string; status: string | null; statusDetail: string | null; incorporatedOn: string | null; address: string | null }[] }
-
-/** No answer from a register, from the server or from the network: this says nothing about the company. */
-export const notChecked = (res: ApiResult<unknown>) => !res.ok && (res.status === 0 || res.status === 429 || res.status >= 500)
 
 export const companiesHouseRecord = (number: string) => `https://find-and-update.company-information.service.gov.uk/company/${encodeURIComponent(number)}`
 export const gleifRecord = (lei: string) => `https://search.gleif.org/#/record/${encodeURIComponent(lei)}`
