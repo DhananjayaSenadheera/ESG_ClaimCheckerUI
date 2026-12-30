@@ -35,6 +35,8 @@ type Props<T> = {
   initialSort?: Sort
   /** What stands under the table and works on the rows that the filters leave, such as "Set all to ...". */
   footer?: (shown: T[]) => ReactNode
+  /** On a phone each row is a card with its headers in front, so nobody has to scroll sideways to see what a row is about. */
+  cards?: boolean
   /** Off for small tables that do not need the filter row or toolbar. */
   tools?: boolean
 }
@@ -46,7 +48,7 @@ const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
  * headers, a sticky header, a row count with "Clear filters", and rows that open
  * to show details.
  */
-export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, onExpand, empty, initialSort = null, footer, tools = true }: Props<T>) {
+export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, onExpand, empty, initialSort = null, footer, cards = false, tools = true }: Props<T>) {
   const [sort, setSort] = useState<Sort>(initialSort)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -102,7 +104,7 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
   }, [])
 
   return (
-    <div className="dt-wrap">
+    <div className={`dt-wrap${tools ? '' : ' dt-whole'}${cards ? ' dt-cards' : ''}`}>
       {/* Every table has a visible name, so people know what they are looking at. */}
       <div className="dt-toolbar">
         <span className="dt-title">{label}</span>
@@ -171,7 +173,7 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
                         </button>
                       </td>
                     )}
-                    {columns.map((c) => <td key={c.key} className={c.align === 'right' ? 'num' : undefined}>{c.cell(r)}</td>)}
+                    {columns.map((c) => <td key={c.key} data-label={c.header || undefined} className={c.align === 'right' ? 'num' : undefined}>{c.cell(r)}</td>)}
                   </tr>
                   {expand && isOpen && <tr className="dt-detail"><td colSpan={span}><div className="dt-detail-box">{expand(r)}</div></td></tr>}
                 </Fragment>

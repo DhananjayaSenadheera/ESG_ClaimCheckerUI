@@ -221,6 +221,7 @@ a.btn { display: inline-flex; }
 .dt-count { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
 .dt-spacer { flex: 1; }
 .dt-scroll { overflow: auto; max-height: 70vh; }
+.dt-whole .dt-scroll { max-height: none; } /* a short table is never cut: a row out of sight would seem not to be there */
 .dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .dt th, .dt td { border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); padding: 9px 10px; vertical-align: top; text-align: left; }
 .dt th:last-child, .dt td:last-child { border-right: 0; }
@@ -884,13 +885,25 @@ section[aria-label='Which company is it?'] > .form-hint { overflow-wrap: anywher
   section[aria-label='Which company is it?'] .dt tbody td:nth-child(4)::before { content: 'Registered on '; color: var(--text-muted); }
 }
 .cell-source { display: block; color: var(--text-muted); font-size: 12px; }
+/* A table whose rows are cards on a phone. */
+@media (max-width: 640px) {
+  .dt-cards .dt-scroll { max-height: none; }
+  .dt-cards .dt thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dt-cards .dt thead .dt-filters { display: none; }
+  .dt-cards .dt, .dt-cards .dt tbody { display: block; }
+  .dt-cards .dt tbody tr { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; border-bottom: 1px solid var(--line-strong); }
+  .dt-cards .dt tbody tr:last-child { border-bottom: 0; }
+  .dt-cards .dt tbody td { border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+  .dt-cards .dt tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 12px; color: var(--text-muted); }
+}
 /* What public records say about a supplier. */
 .supplier-names .field, .supplier-decide .field { width: 100%; }
 section[aria-label='Public records'] > .dt-wrap, section[aria-label='Your rules'] > .card { margin-top: 24px; }
 section[aria-label='Your rules'] > .card { margin-top: 12px; }
 section[aria-label='Public records'] > .card { margin: 12px 0 24px; }
 section[aria-label='Your decision'] > .dt-wrap { margin-bottom: 24px; }
-.supplier-save { margin-top: 12px; }
+.supplier-ask { margin-top: 12px; }
+.supplier-save { display: flex; padding: 12px 10px; border-top: 1px solid var(--line-strong); }
 .cell-words { display: block; min-width: 180px; overflow-wrap: anywhere; }
 .plain-list { margin: 0; padding: 0; list-style: none; }
 .plain-list li + li { margin-top: 4px; }

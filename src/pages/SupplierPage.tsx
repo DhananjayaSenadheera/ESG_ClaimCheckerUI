@@ -11,7 +11,7 @@ import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 import { usePageTitle } from '../components/pageTitle'
-import { SupplierScreen } from './SupplierScreen'
+import { SupplierDecisions, SupplierScreen } from './SupplierScreen'
 
 type Action = 'confirm' | 'withdraw' | 'company'
 /** Why something did not work. `step`: the decision it is about, or null when it still matters after another one. */
@@ -52,6 +52,8 @@ function Supplier({ id }: { id: string }) {
   const [conflict, setConflict] = useState<{ step: number; error: string } | null>(null)
   // The last decision made here: what came too late because of it is no news.
   const [mine, setMine] = useState(0)
+  /** The confirmation somebody is about to take back. */
+  const [asking, setAsking] = useState(0)
   const [picked, setPicked] = useState<string | null>(null)
   // The parent has its own state: it is looked up by itself, and that must neither hide what else happened nor block taking a wrong company back.
   const [parentBusy, setParentBusy] = useState(0)
@@ -166,9 +168,18 @@ function Supplier({ id }: { id: string }) {
                   <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? run('company', view.step, () => api<SupplierView>(`${base}/company/check?step=${view.step}`, { method: 'POST' })))}>
                     {busy === 'company' ? 'Checking…' : 'Check again'}
                   </button>
-                  <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => void (busy ?? decide('withdraw', view.step, () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })))}>
+                  <button type="button" className="btn" aria-disabled={busy !== null} aria-expanded={asking === view.step} onClick={() => { if (!busy) setAsking((a) => (a === view.step ? 0 : view.step)) }}>
                     {busy === 'withdraw' ? 'Taking back…' : 'This is the wrong company'}
                   </button>
+                </div>
+              )}
+              {editor && asking === view.step && (
+                <div role="group" aria-label="Take this company back?">
+                  <p>Take this company back? What was found and answered under “Public records” is about this company, so you would start again there. Decisions so far stay in the list.</p>
+                  <div className="cell-actions supplier-ask">
+                    <button type="button" className="btn primary" aria-disabled={busy !== null} onClick={() => { if (busy) return; setAsking(0); void decide('withdraw', view.step, () => api<SupplierView>(`${base}/company?step=${view.step}`, { method: 'DELETE' })) }}>Yes, take it back</button>
+                    <button type="button" className="btn" onClick={() => setAsking(0)}>Keep it</button>
+                  </div>
                 </div>
               )}
               {problem('company')}{problem('withdraw')}{problem('confirm')}
@@ -180,7 +191,7 @@ function Supplier({ id }: { id: string }) {
             <Parent parent={view.parent} busy={parentBusy === view.step} failed={parentError?.step === view.step ? parentError : null}
               onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
           </section>
-          <SupplierScreen key={view.step} base={`${base}/screen`} step={view.step} editor={editor} parentAt={view.parent?.retrievedAt} onChanged={refresh} />
+          <SupplierScreen key={view.step} base={`${base}/screen`} step={view.step} editor={editor} legalName={view.company.legalName} parentAt={view.parent?.retrievedAt} onChanged={refresh} />
         </>
       ) : (
         <section aria-label="Which company is it?">
@@ -190,6 +201,7 @@ function Supplier({ id }: { id: string }) {
             : <div className="empty">An analyst or admin can look it up and confirm the company.</div>}
         </section>
       )}
+      {!view.company && <SupplierDecisions base={`${base}/screen`} />}
     </>
   )
 }

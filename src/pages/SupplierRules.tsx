@@ -49,7 +49,7 @@ export function SupplierRules({ editor }: { editor: boolean }) {
       {load.state === 'loading' && <Loading label="Loading your rules…" kind="table" />}
       {load.state === 'error' && <p className="form-error" role="alert">{load.error}</p>}
       {load.state === 'ready' && (load.data.length === 0 ? <div className="empty">No rules yet. You can decide about a supplier without them.</div> : (
-        <DataTable label="Rules in use" rows={load.data} rowKey={(r) => r.id} tools={false} columns={[
+        <DataTable label="Rules in use" rows={load.data} rowKey={(r) => r.id} tools={false} cards columns={[
           { key: 'text', header: 'Rule', cell: (r) => <span className="cell-words">{r.text}</span> },
           { key: 'test', header: 'Shown beside', cell: (r) => (r.test ? testName[r.test] : 'You answer it yourself') },
           { key: 'by', header: 'Added by', cell: (r) => <>{r.createdBy}<span className="cell-source">{dateAndTime(r.createdAt)}</span></> },

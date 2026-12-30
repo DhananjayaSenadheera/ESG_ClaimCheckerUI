@@ -11,21 +11,25 @@ import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 import { Select } from '../components/Select'
 
-type Row = TestResult['records'][number] & { test: Test; id: string }
+type Row = TestResult['records'][number] & { test: Test; id: string; gone?: boolean }
 const idOf = (test: Test, key: string) => `${test}|${key}`
 const lines = (s: string) => s.split('\n').map((n) => n.trim()).filter(Boolean)
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((n, i) => n === b[i])
 /** All three look alike on purpose: a record is not good or bad news. */
 const StatePill = ({ state }: { state: State }) => <span className="pill">{stateText[state]}</span>
 
+const wordsOf = (name: string) => name.toLowerCase().replaceAll('&', ' and ').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+/** Whether a search for this name also finds the longer one. */
+const partOf = (name: string, whole: string) => { const all = new Set(wordsOf(whole)); const own = wordsOf(name); return own.length > 0 && own.every((w) => all.has(w)) }
+
 /** What a person picked for a record and has not saved. It counts only for what they saw: `on` is that answer and reason. */
 type Draft = { relation: Relation; on: string }
 const lost = (status: number) => status === 0 || status >= 500
 
-type Props = { base: string; step: number; editor: boolean; parentAt?: string; onChanged: () => Promise<unknown> }
+type Props = { base: string; step: number; editor: boolean; legalName: string; parentAt?: string; onChanged: () => Promise<unknown> }
 
 /** What public records say about a confirmed supplier, and what the customer decided. Never a score, a colour or a suggestion. */
-export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Props) {
+export function SupplierScreen({ base, step, editor, legalName, parentAt, onChanged }: Props) {
   const { session } = useSession()
   const me = session.state === 'signed-in' ? session.me.email : null
   const [load] = useLoad<ScreenView>(base)
@@ -64,6 +68,13 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
   const other = newest && newest.step !== step ? newest.step : null
   useEffect(() => { if (other !== null) void onChanged() }, [other, onChanged])
   const view = other === null ? newest : null
+  const unsaved = note.trim() !== '' || names !== null || Object.keys(said).length > 0
+  useEffect(() => {
+    if (!unsaved) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault() // the browser asks before the page is closed or loaded again
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [unsaved])
   if (!view) {
     return (
       <section aria-label="Public records">
@@ -100,11 +111,17 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
   }
 
   const rows: Row[] = view.result?.tests.flatMap((t) => t.records.map((r) => ({ ...r, test: t.test, id: idOf(t.test, r.record.key) }))) ?? []
+  // Confirmed earlier and missing from this search: a person can take it back, but not confirm what no source shows.
+  for (const t of view.result?.tests ?? []) for (const key of t.noLongerListed) {
+    const link = view.links.find((l) => l.test === t.test && l.key === key)
+    if (link) rows.push({ test: t.test, id: idOf(t.test, key), relation: link.relation, gone: true, record: { key, title: link.title, why: 'FoundBySearch', url: null, date: null, facts: [] } })
+  }
   const steps = new Map(view.links.map((l) => [idOf(l.test, l.key), l]))
   const seenOf = (r: Row) => `${view.search?.step}|${steps.get(r.id)?.step ?? 0}|${r.relation}|${r.record.why}|${r.record.title}`
   const draft = (r: Row) => { const d = said[r.id]; return d && d.on === seenOf(r) && d.relation !== r.relation ? d.relation : null }
   const answers = rows.filter((r) => draft(r))
   const tooMany = lines(typed).length > MOST_NAMES
+  const farOff = lines(typed).length > 0 && !lines(typed).some((n) => partOf(n, legalName))
   const past = decisions.state === 'ready' ? decisions.data : null
   async function saveRecords() {
     const mine = ++turn.current
@@ -147,6 +164,8 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
             <p className="form-hint" id="names-hint">Up to {MOST_NAMES}. Add the brand names it sells under: public records often use those and not the legal name.{parentAt ? '' : ' The parent was not looked up yet, so its name is missing here.'}</p>
             <button type="submit" className="btn primary" aria-disabled={busy !== null} disabled={lines(typed).length === 0 || tooMany || answers.length > 0} onClick={(e) => { if (busy) e.preventDefault() }}>{busy === 'search' ? 'Looking…' : view.search ? 'Look again' : 'Look for records'}</button>
             {tooMany && <p className="form-hint" role="status">These are {lines(typed).length} names. Take out {lines(typed).length - MOST_NAMES}.</p>}
+            {lines(typed).length === 0 && <p className="form-hint">Write at least one name.</p>}
+            {farOff && <p className="form-hint">None of these names is part of the registered name, {legalName}. Sources that are searched by name only may then miss it.</p>}
             {answers.length > 0 && <p className="form-hint">Save or clear your answers about the possible records first.</p>}
             {busy === 'search' && <p className="form-hint" role="status">The sites are asked one question a second, so this can take up to two minutes.</p>}
             {problem('search')}
@@ -165,7 +184,7 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
         <section aria-label="Possible records">
           <h2 className="section-title">Possible records</h2>
           <p className="form-hint">A similar name can be another company. A record counts only after a person says what it is about.</p>
-          <DataTable label="Possible records" rows={rows} rowKey={(r) => r.id} columns={[
+          <DataTable label="Possible records" cards rows={rows} rowKey={(r) => r.id} columns={[
             { key: 'test', header: 'Source', value: (r) => testName[r.test], filter: 'select', cell: (r) => testName[r.test], width: '180px' },
             { key: 'title', header: 'Record', value: (r) => r.record.title, filter: 'text', cell: (r) => (
               <>
@@ -174,13 +193,13 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
               </>
             ) },
             { key: 'date', header: 'Date of the record', width: '140px', cell: (r) => formatRulingDate(r.record.date) },
-            { key: 'why', header: 'Why it is listed', width: '170px', cell: (r) => whyText[r.record.why] },
+            { key: 'why', header: 'Why it is listed', width: '170px', cell: (r) => (r.gone ? 'Confirmed earlier, not found by this search' : whyText[r.record.why]) },
             { key: 'about', header: 'What it is about', width: '190px', cell: (r) => {
               const by = steps.get(r.id)
               return (
                 <>
-                  {editor ? <Select size="sm" ariaLabel={`What it is about: ${r.record.title}`} placeholder="Not answered" disabled={busy !== null} value={draft(r) ?? r.relation ?? ''}
-                    onChange={(v) => setSaid((s) => ({ ...s, [r.id]: { relation: v as Relation, on: seenOf(r) } }))} options={(['Company', 'Parent', 'Neither'] as const).map((v) => ({ value: v, label: relationText[v] }))} />
+                  {editor ? <Select size="sm" ariaLabel={`What it is about: ${r.record.title} (${testName[r.test]})`} placeholder="Not answered" disabled={busy !== null} value={draft(r) ?? r.relation ?? ''}
+                    onChange={(v) => setSaid((s) => ({ ...s, [r.id]: { relation: v as Relation, on: seenOf(r) } }))} options={(r.gone ? [r.relation!, 'Neither' as const] : (['Company', 'Parent', 'Neither'] as const)).map((v) => ({ value: v, label: relationText[v] }))} />
                     : r.relation ? relationText[r.relation] : 'Not answered'}
                   {by && r.relation && !draft(r) && <span className="cell-source">{by.decidedBy}, {dateAndTime(by.decidedAt)}</span>}
                 </>
@@ -202,7 +221,7 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
         </section>
       )}
       {view.result && editor && (
-        <Decide key={view.seen} rules={view.result.rules} busy={busy === 'decide'} blocked={busy !== null || !past} unsaved={answers.length > 0} note={note} setNote={setNote} onDecide={decide}>{problem('decide')}</Decide>
+        <Decide key={view.seen} rules={view.result.rules} busy={busy === 'decide'} blocked={busy !== null || !past} unsaved={answers.length > 0} waiting={rows.filter((r) => !r.relation).length} note={note} setNote={setNote} onDecide={decide}>{problem('decide')}</Decide>
       )}
       <Decisions base={base} load={decisions} onRetry={reloadDecisions} />
     </>
@@ -211,7 +230,7 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
 
 function Tests({ result, links = [], label = 'What the sources say' }: { result: ScreenResult; links?: ScreenView['links']; label?: string }) {
   return (
-    <DataTable label={label} rows={result.tests} rowKey={(t) => t.test} tools={false} columns={[
+    <DataTable label={label} rows={result.tests} rowKey={(t) => t.test} tools={false} cards columns={[
       { key: 'test', header: 'Source', width: '200px', cell: (t) => testName[t.test] },
       { key: 'state', header: 'Result', width: '150px', cell: (t) => <StatePill state={t.state} /> },
       { key: 'more', header: 'What this rests on', cell: (t) => <Reasons test={t} copyDays={result.copyDays} links={links} /> },
@@ -232,33 +251,33 @@ function Reasons({ test: t, copyDays, links }: { test: TestResult; copyDays: num
     ...(parent.length ? [`About its parent: ${parent.join('; ')}.`] : []),
     ...t.gaps.map((g) => gapText(g, copyDays)),
     ...(t.waiting ? [`${t.waiting} possible ${t.waiting === 1 ? 'record waits' : 'records wait'} for an answer.`] : []),
-    ...t.noLongerListed.map((key) => `Confirmed earlier, but not listed any more: ${links.find((l) => l.test === t.test && l.key === key)?.title ?? key}.`),
-    ...(t.informal.length ? [`Not included: cases that the ASA settled informally (${t.informal.map((i) => `${i.count} for “${i.words}”`).join(', ')}). They have no page to open.`] : []),
+    ...t.noLongerListed.map((key) => `Confirmed earlier, but not found by this search: ${links.find((l) => l.test === t.test && l.key === key)?.title ?? key}. Search with more names, or say below that it is about neither.`),
   ]
   if (said.length === 0) said.push(t.records.length ? 'A person said that none of the possible records is about this company or its parent.' : 'Nothing fits these names.')
   return <ul className="plain-list cell-words">{said.map((s) => <li key={s}>{s}</li>)}</ul>
 }
 
-type DecideProps = { rules: RuleResult[]; busy: boolean; blocked: boolean; unsaved: boolean; note: string; setNote: (note: string) => void; onDecide: (body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) => Promise<boolean>; children: ReactNode }
+type DecideProps = { rules: RuleResult[]; busy: boolean; blocked: boolean; unsaved: boolean; waiting: number; note: string; setNote: (note: string) => void; onDecide: (body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) => Promise<boolean>; children: ReactNode }
 
-function Decide({ rules, busy, blocked, unsaved, note, setNote, onDecide, children }: DecideProps) {
+function Decide({ rules, busy, blocked, unsaved, waiting, note, setNote, onDecide, children }: DecideProps) {
   const [choice, setChoice] = useState<Choice | null>(null)
   const [answers, setAnswers] = useState<Record<string, RuleAnswer>>({})
+  const heading = useRef<HTMLHeadingElement>(null)
   const missing = rules.some((r) => !r.test && !answers[r.id])
   const ready = choice !== null && note.trim() !== '' && !missing && !unsaved
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (blocked || !ready || !choice) return
-    if (await onDecide({ choice, note, answers })) { setChoice(null); setNote(''); setAnswers({}) }
+    if (await onDecide({ choice, note, answers })) { setChoice(null); setNote(''); setAnswers({}); heading.current?.focus() }
   }
 
   return (
     <section aria-label="Your decision">
-      <h2 className="section-title">Your decision</h2>
+      <h2 className="section-title" tabIndex={-1} ref={heading}>Your decision</h2>
       <p className="form-hint">The decision is yours: the app does not suggest one. It is kept with your name, the facts above and your rules, and cannot be changed later. You can always record a new one.</p>
       {rules.length > 0 && (
-        <DataTable label="Your rules" rows={rules} rowKey={(r) => r.id} tools={false} columns={[
+        <DataTable label="Your rules" rows={rules} rowKey={(r) => r.id} tools={false} cards columns={[
           { key: 'rule', header: 'Rule', cell: (r) => <span className="cell-words">{r.text}</span> },
           { key: 'fact', header: 'Beside it', width: '340px', cell: (r) => (r.test ? <>{testName[r.test]}: {r.fact && stateText[r.fact]}</> : (
             <Select size="sm" ariaLabel={`Your answer: ${r.text}`} placeholder="Does it apply?" disabled={blocked} value={answers[r.id] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [r.id]: v as RuleAnswer }))}
@@ -273,10 +292,18 @@ function Decide({ rules, busy, blocked, unsaved, note, setNote, onDecide, childr
         <label className="field">Why?<textarea rows={3} maxLength={2000} value={note} readOnly={blocked} onChange={(e) => setNote(e.target.value)} /></label>
         <button type="submit" className="btn primary" aria-disabled={blocked} disabled={!ready}>{busy ? 'Recording…' : 'Record decision'}</button>
         {unsaved ? <p className="form-hint">Save your answers about the possible records first.</p> : missing && <p className="form-hint">Say for each of your own rules whether it applies. “Not known” is an answer too.</p>}
+        {!unsaved && !missing && !ready && <p className="form-hint">Choose what you decided and write why.</p>}
+        {waiting > 0 && <p className="form-hint">{waiting} possible {waiting === 1 ? 'record is' : 'records are'} not answered yet. You can still record a decision; it keeps that they were open.</p>}
         {children}
       </form>
     </section>
   )
+}
+
+/** The decisions alone, for a supplier whose company is not confirmed at the moment. */
+export function SupplierDecisions({ base }: { base: string }) {
+  const [load, reload] = useLoad<Decision[]>(`${base}/decisions`)
+  return <Decisions base={base} load={load} onRetry={reload} />
 }
 
 function Decisions({ base, load, onRetry }: { base: string; load: ReturnType<typeof useLoad<Decision[]>>[0]; onRetry: () => void }) {
@@ -289,13 +316,13 @@ function Decisions({ base, load, onRetry }: { base: string; load: ReturnType<typ
   }
   if (load.state === 'loading') return null
   if (load.state === 'error') {
-    return <div className="cell-actions"><p className="form-error" role="alert">The earlier decisions could not be read, so a new one cannot be recorded yet. {load.error}</p><button type="button" className="btn small" onClick={onRetry}>Try again</button></div>
+    return <div className="cell-actions"><p className="form-error" role="alert">The earlier decisions could not be read, and without them no new one can be recorded. {load.error}</p><button type="button" className="btn small" onClick={onRetry}>Try again</button></div>
   }
   if (load.data.length === 0) return null
   return (
     <section aria-label="Decisions so far">
       <h2 className="section-title">Decisions so far</h2>
-      <DataTable label="Decisions so far" rows={load.data} rowKey={(d) => d.id} tools={false} expandLabel={(d) => `Show what the decision of ${dateAndTime(d.decidedAt)} rests on`} expand={(d) => (
+      <DataTable label="Decisions so far" rows={load.data} rowKey={(d) => d.id} tools={false} cards expandLabel={(d) => `Show what the decision of ${dateAndTime(d.decidedAt)} rests on`} expand={(d) => (
         <>
           <p className="form-hint">About {d.result.legalName}, {d.result.companyNumber}, as the sources were then.</p>
           <Tests result={d.result} label="What the sources said then" />
@@ -303,9 +330,10 @@ function Decisions({ base, load, onRetry }: { base: string; load: ReturnType<typ
         </>
       )} columns={[
         { key: 'choice', header: 'Decision', width: '130px', cell: (d) => choiceText[d.choice] },
+        { key: 'about', header: 'About', width: '180px', cell: (d) => <span className="cell-words">{d.result.legalName}<span className="cell-source">{d.result.companyNumber}</span></span> },
         { key: 'note', header: 'Why', cell: (d) => <span className="cell-words">{d.note}</span> },
-        { key: 'by', header: 'Decided by', width: '230px', cell: (d) => <>{d.decidedBy}<span className="cell-source">{dateAndTime(d.decidedAt)}</span></> },
-        { key: 'seal', header: 'Seal', width: '260px', cell: (d) => (
+        { key: 'by', header: 'Decided by', width: '190px', cell: (d) => <>{d.decidedBy}<span className="cell-source">{dateAndTime(d.decidedAt)}</span></> },
+        { key: 'seal', header: 'Seal', width: '170px', cell: (d) => (
           <><button type="button" className="btn small" aria-disabled={checked[d.id] === 'Checking…'} aria-label={`Check the seal of the decision of ${dateAndTime(d.decidedAt)}`} onClick={() => { if (checked[d.id] !== 'Checking…') void check(d.id) }}>Check the seal</button>
             <span className="cell-source" role="status">{checked[d.id] ?? `${d.seal.slice(0, 12)}…`}</span></>
         ) },
