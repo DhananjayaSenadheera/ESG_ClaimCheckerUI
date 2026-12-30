@@ -89,14 +89,15 @@ function Supplier({ id }: { id: string }) {
       else setMine(res.data.step)
       return true
     }
-    if (res.status === 409) clash(seen, res.error)
     // A check is about one company: once another is confirmed, its failure says nothing any more.
-    else setFailed({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' ? seen : null })
+    const failure = { action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' ? seen : null }
+    if (res.status === 409) clash(seen, res.error)
+    else setFailed(failure)
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
     const now = unsure(res.status) ? await refresh() : null
     // Only the answer was lost: what was wanted is there, so nothing went wrong.
     if (action === 'company' || !lost(res.status) || !now || now.step <= seen || (now.company?.number ?? null) !== number) return false
-    setFailed(null); setMine(now.step)
+    setFailed((f) => (f === failure ? null : f)); setMine((m) => Math.max(m, now.step))
     return true
   }, [clash, refresh, show])
 
@@ -283,7 +284,7 @@ function Parent({ parent: p, busy, failed, onAsk }: { parent: SupplierParent | n
             <dd>{p.parentLei ? <a className="link" href={gleifRecord(p.parentLei)} target="_blank" rel="noopener noreferrer">{p.name}</a> : p.name}{p.country ? ` (${p.country})` : ''}</dd>
           </>
         )}
-        {p.lei && <><dt>This company in GLEIF</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
+        {p.lei && <><dt>The supplier’s own GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
         <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
       {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}

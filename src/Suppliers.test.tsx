@@ -455,8 +455,26 @@ describe('supplier page', () => {
     fakeApi(['Viewer'], { [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }) })
     renderAt('/suppliers/s1')
     const region = await screen.findByRole('region', { name: 'Parent company' })
-    const about = within(region).getByText('This company in GLEIF').nextElementSibling
+    const about = within(region).getByText('The supplier’s own GLEIF record').nextElementSibling
     expect(about).toHaveTextContent('HAZEL000000000000001, not renewed, so it may be out of date')
+  })
+
+  it('keeps the error of a later choice when an earlier one turns out to be saved', async () => {
+    let views = 0
+    let puts = 0
+    let reread: (r: Response) => void = () => {}
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => (views++ < 2 ? json(200, bare) : new Promise<Response>((done) => { reread = done })), [search]: () => json(200, hits),
+      [`PUT ${S}/s1/company`]: () => (puts++ ? json(400, { error: 'The second one was refused.' }) : new Response('<html>', { status: 504 })),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: /SCOTLAND/ }))
+    expect(await screen.findByText('The second one was refused.')).toBeInTheDocument()
+    await act(async () => reread(json(200, { ...confirmed, parent })))
+    expect(screen.getByText('Confirmed as HAZEL KNITWEAR LIMITED, 01234567.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('The second one was refused.')
   })
 
   it('says why a name of one letter is not looked up', async () => {
