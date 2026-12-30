@@ -78,7 +78,8 @@ function Supplier({ id }: { id: string }) {
   }, [base, show])
 
   const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) => {
-    setBusy(action); setFailed(null); setConflict(null); setSaid(null)
+    setBusy(action); setFailed(null); setSaid(null)
+    if (action === 'company') setConflict(null) // a decision takes it away once it is made, see mine
     const res = await call()
     setBusy(null)
     if (res.ok) {

@@ -280,6 +280,23 @@ describe('supplier page', () => {
     expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Someone else changed this supplier')
   })
 
+  it.each([
+    ['is still there after a decision here that failed', () => json(500, { error: 'It failed.' }), ['Someone else changed this supplier in the meantime.', 'It failed.']],
+    ['is gone after a decision here that worked', () => json(200, { ...bare, step: 2 }), []],
+  ])('a change by someone else that was shown before %s', async (_, end, left) => {
+    let views = 0
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => (views++ < 2 ? json(200, { ...confirmed, parent }) : json(503, { error: 'Not now.' })), [search]: () => json(200, hits),
+      [`POST ${S}/s1/parent?step=1`]: () => json(409, { error: 'Someone else changed this supplier in the meantime.' }),
+      [`DELETE ${S}/s1/company?step=1`]: end,
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this supplier')
+    await userEvent.click(screen.getByRole('button', { name: 'This is the wrong company' }))
+    await waitFor(() => expect(screen.queryAllByRole('alert').map((a) => a.textContent)).toEqual(left))
+  })
+
   it('keeps the newer change by someone else when an older one comes in after it, and brings it into view', async () => {
     let answer: (r: Response) => void = () => {}
     let seen = 0
