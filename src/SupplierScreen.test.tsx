@@ -116,6 +116,7 @@ describe('public records of a supplier', () => {
     await userEvent.type(screen.getByLabelText('Why?'), 'Because.')
     expect(screen.getByRole('button', { name: 'Record decision' })).toBeDisabled()
     expect(screen.getByText(/^The parent was looked up after the last search/)).toBeInTheDocument()
+    expect(screen.queryByText(/You can still record a decision/)).not.toBeInTheDocument()
   })
 
   it('lets a viewer read and nothing else', async () => {

@@ -181,7 +181,7 @@ export function SupplierScreen({ base, step, editor, legalName, parentAt, onChan
         ) : (
           <>
             <Tests result={view.result} links={view.links} editor={editor} />
-            <p className="form-hint">Looked up by {view.search.requestedBy}, {dateAndTime(view.search.requestedAt)}.{view.search.parentChecked ? '' : ' The parent as it is known now was not part of this search. Look again to include it.'} Companies with other names, such as subsidiaries, are not included.</p>
+            <p className="form-hint">Looked up by {view.search.requestedBy}, {dateAndTime(view.search.requestedAt)}.{view.search.parentChecked ? '' : ' The parent as it is known now was not part of this search.' + (editor ? ' Look again to include it.' : '')} Companies with other names, such as subsidiaries, are not included.</p>
           </>
         )}
       </section>
@@ -299,7 +299,7 @@ function Decide({ rules, busy, blocked, unsaved, oldParent, waiting, note, setNo
         <button type="submit" className="btn primary" aria-disabled={blocked} disabled={!ready}>{busy ? 'Recording…' : 'Record decision'}</button>
         {oldParent ? <p className="form-hint">The parent was looked up after the last search. Look for records again first.</p> : unsaved ? <p className="form-hint">Save your answers about the possible records first.</p> : missing && <p className="form-hint">Say for each of your own rules whether it applies. “Not known” is an answer too.</p>}
         {!oldParent && !unsaved && !missing && !ready && <p className="form-hint">Choose what you decided and write why.</p>}
-        {waiting > 0 && <p className="form-hint">{waiting} possible {waiting === 1 ? 'record is' : 'records are'} not answered yet. You can still record a decision; it keeps that they were open.</p>}
+        {waiting > 0 && !oldParent && <p className="form-hint">{waiting} possible {waiting === 1 ? 'record is' : 'records are'} not answered yet. You can still record a decision; it keeps that they were open.</p>}
         {children}
       </form>
     </section>
