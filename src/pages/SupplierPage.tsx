@@ -61,7 +61,18 @@ function Supplier({ id }: { id: string }) {
   // Whichever is newer: the page as it was loaded, or the answer to the last thing done here.
   const view = changed && (!loaded || changed.step >= loaded.step) ? changed : loaded
 
-  const show = useCallback((next: SupplierView) => setChanged((now) => newest(now, next)), [])
+  const held = useRef<SupplierView | null>(null)
+  const acting = useRef(false)
+  /** Gives back what is shown now: when the answer came in late, that is something newer. */
+  const show = useCallback((next: SupplierView) => {
+    held.current = newest(held.current, next)
+    setChanged(held.current)
+    return held.current
+  }, [])
+  const tell = useCallback((f: Failed) => {
+    setFailed(f)
+    setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
+  }, [])
 
   /** Shows what is there now. When that cannot be read either, the page stays as it is. */
   const refresh = useCallback(async () => {
@@ -70,35 +81,38 @@ function Supplier({ id }: { id: string }) {
   }, [base, show])
 
   const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) => {
-    setBusy(action); setFailed(null); setSaid(null)
+    setBusy(action); setFailed(null); setSaid(null); acting.current = true
     const res = await call()
-    setBusy(null)
+    setBusy(null); acting.current = false
     if (res.ok) {
-      show(res.data)
-      if (action === 'company' && res.data.company) setSaid({ step: res.data.step, text: companySaid(res.data.company) })
+      const now = show(res.data)
+      if (action === 'company' && now.company) setSaid({ step: now.step, text: companySaid(now.company) })
       return true
     }
     // A check is about one company: once another is confirmed, its failure says nothing any more. "Someone else changed this" still does.
-    setFailed({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' && res.status !== 409 ? seen : null })
-    setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
+    tell({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' && res.status !== 409 ? seen : null })
     if (unsure(res.status)) await refresh()
     return false
-  }, [refresh, show])
+  }, [refresh, show, tell])
 
   const askParent = useCallback(async (step: number) => {
     setParentBusy(step); setSaid(null); setParentError((e) => (e && e.step > step ? e : null))
     const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
     setParentBusy((now) => (now === step ? 0 : now))
     if (res.ok) {
-      show(res.data)
-      const p = res.data.parent
-      if (p) setSaid({ step, text: parentSaid(p) })
+      const now = show(res.data)
+      if (now.parent) setSaid({ step: now.step, text: parentSaid(now.parent) })
       return
     }
-    // A failure about an earlier decision never replaces one about a later one.
-    setParentError((e) => (e && e.step > step ? e : { step, error: res.error, lost: lost(res.status) }))
+    if (res.status === 409) {
+      // It still matters after the newer decision is shown. Unless that was made here: then this person knows, or is about to hear.
+      if (!acting.current && (held.current?.step ?? step) === step) tell({ action: 'company', error: res.error, silent: false, lost: false, step: null })
+    } else {
+      // A failure about an earlier decision never replaces one about a later one.
+      setParentError((e) => (e && e.step > step ? e : { step, error: res.error, lost: lost(res.status) }))
+    }
     if (unsure(res.status)) await refresh()
-  }, [base, refresh, show])
+  }, [base, refresh, show, tell])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
   const asked = useRef(0)
