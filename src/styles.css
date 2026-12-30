@@ -884,3 +884,18 @@ section[aria-label='Which company is it?'] > .form-hint { overflow-wrap: anywher
   section[aria-label='Which company is it?'] .dt tbody td:nth-child(4)::before { content: 'Registered on '; color: var(--text-muted); }
 }
 .cell-source { display: block; color: var(--text-muted); font-size: 12px; }
+/* What public records say about a supplier. */
+.supplier-names .field, .supplier-decide .field { width: 100%; }
+section[aria-label='Public records'] > .dt-wrap, section[aria-label='Your rules'] > .card { margin-top: 24px; }
+section[aria-label='Your rules'] > .card { margin-top: 12px; }
+section[aria-label='Public records'] > .card { margin: 12px 0 24px; }
+section[aria-label='Your decision'] > .dt-wrap { margin-bottom: 24px; }
+.supplier-save { margin-top: 12px; }
+.cell-words { display: block; min-width: 180px; overflow-wrap: anywhere; }
+.plain-list { margin: 0; padding: 0; list-style: none; }
+.plain-list li + li { margin-top: 4px; }
+.source-line + .source-line { display: block; margin-top: 6px; }
+.choices { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.choices legend { font-weight: 500; padding: 0; margin-bottom: 6px; }
+.dt-detail-box > * + * { margin-top: 12px; }
+@media (max-width: 640px) { .supplier-names textarea, .supplier-decide textarea { font-size: 16px; } }

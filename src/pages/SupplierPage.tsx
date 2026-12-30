@@ -11,6 +11,7 @@ import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 import { usePageTitle } from '../components/pageTitle'
+import { SupplierScreen } from './SupplierScreen'
 
 type Action = 'confirm' | 'withdraw' | 'company'
 /** Why something did not work. `step`: the decision it is about, or null when it still matters after another one. */
@@ -179,6 +180,7 @@ function Supplier({ id }: { id: string }) {
             <Parent parent={view.parent} busy={parentBusy === view.step} failed={parentError?.step === view.step ? parentError : null}
               onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
           </section>
+          <SupplierScreen key={view.step} base={`${base}/screen`} step={view.step} editor={editor} parentAt={view.parent?.retrievedAt} onChanged={refresh} />
         </>
       ) : (
         <section aria-label="Which company is it?">

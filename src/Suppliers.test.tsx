@@ -18,6 +18,9 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     if (key === 'GET /health') return new Response('Healthy')
     if (key === 'GET /api/v1/me') return json(200, { email: 'me@example.test', roles })
     if (key === 'GET /api/v1/companies') return json(200, [])
+    // The parts with public records and rules have tests of their own.
+    if (key === 'GET /api/v1/supplier-rules' || key.endsWith('/screen/decisions')) return json(200, [])
+    if (key.endsWith('/screen')) return json(200, { step: 1, copyDays: 30, names: ['Hazel'], ownNames: false, rules: [], search: null, result: null, seen: null, links: [] })
     asked.push(key)
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
