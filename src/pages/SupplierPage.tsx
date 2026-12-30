@@ -13,7 +13,7 @@ import { Loading } from '../components/Loading'
 import { usePageTitle } from '../components/pageTitle'
 
 type Action = 'confirm' | 'withdraw' | 'company'
-/** `step`: the decision it is about, or null when it still matters after another one. */
+/** Why something did not work. `step`: the decision it is about, or null when it still matters after another one. */
 type Failed = { action: Action; error: string; silent: boolean; lost: boolean; step: number | null }
 
 /** Someone else decided first, or nobody knows whether this was saved: what is there now must be read again. */
@@ -47,6 +47,10 @@ function Supplier({ id }: { id: string }) {
   const [changed, setChanged] = useState<SupplierView | null>(null)
   const [busy, setBusy] = useState<Action | null>(null)
   const [failed, setFailed] = useState<Failed | null>(null)
+  // Someone else decided after `step`. Kept apart from what failed, so neither hides the other.
+  const [conflict, setConflict] = useState<{ step: number; error: string } | null>(null)
+  // The last decision made here: what came too late because of it is no news.
+  const [mine, setMine] = useState(0)
   const [picked, setPicked] = useState<string | null>(null)
   // The parent has its own state: it is looked up by itself, and that must neither hide what else happened nor block taking a wrong company back.
   const [parentBusy, setParentBusy] = useState(0)
@@ -57,20 +61,15 @@ function Supplier({ id }: { id: string }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const parentHeading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
+  const conflictAlert = useRef<HTMLParagraphElement>(null)
 
   const loaded = load.state === 'ready' ? load.data : null
   // Whichever is newer: the page as it was loaded, or the answer to the last thing done here.
   const view = changed && (!loaded || changed.step >= loaded.step) ? changed : loaded
 
-  // How many decisions were begun here.
-  const mine = useRef(0)
-
   const show = useCallback((next: SupplierView) => setChanged((now) => newest(now, next)), [])
-  const tell = useCallback((f: Failed) => {
-    // Something that still matters came in since this began: a failure about one decision does not take it away.
-    setFailed((now) => (now?.step === null && f.step !== null ? now : f))
-    setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
-  }, [])
+  // One about an earlier decision never replaces one about a later one.
+  const clash = useCallback((step: number, error: string) => setConflict((now) => (now && now.step > step ? now : { step, error })), [])
 
   /** Shows what is there now. When that cannot be read either, the page stays as it is. */
   const refresh = useCallback(async () => {
@@ -79,24 +78,25 @@ function Supplier({ id }: { id: string }) {
   }, [base, show])
 
   const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) => {
-    setBusy(action); setFailed(null); setSaid(null)
-    if (action !== 'company') mine.current++
+    setBusy(action); setFailed(null); setConflict(null); setSaid(null)
     const res = await call()
     setBusy(null)
     if (res.ok) {
       show(res.data)
       if (action === 'company') setSaid({ step: seen, about: 'company' })
+      else setMine(res.data.step)
       return true
     }
-    // A check is about one company: once another is confirmed, its failure says nothing any more. "Someone else changed this" still does.
-    tell({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' && res.status !== 409 ? seen : null })
+    if (res.status === 409) clash(seen, res.error)
+    // A check is about one company: once another is confirmed, its failure says nothing any more.
+    else setFailed({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' ? seen : null })
+    setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
     if (unsure(res.status)) await refresh()
     return false
-  }, [refresh, show, tell])
+  }, [clash, refresh, show])
 
   const askParent = useCallback(async (step: number) => {
     setParentBusy(step); setSaid(null); setParentError((e) => (e && e.step > step ? e : null))
-    const before = mine.current
     const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
     setParentBusy((now) => (now === step ? 0 : now))
     if (res.ok) {
@@ -104,15 +104,13 @@ function Supplier({ id }: { id: string }) {
       setSaid({ step, about: 'parent' })
       return
     }
-    if (res.status === 409) {
-      // It still matters after the newer decision is shown. Unless one was begun here since: then this person knows, or hears it from that.
-      if (mine.current === before) tell({ action: 'company', error: res.error, silent: false, lost: false, step: null })
-    } else {
-      // A failure about an earlier decision never replaces one about a later one.
-      setParentError((e) => (e && e.step > step ? e : { step, error: res.error, lost: lost(res.status) }))
-    }
+    if (res.status === 409) clash(step, res.error)
+    // A failure about an earlier decision never replaces one about a later one.
+    else setParentError((e) => (e && e.step > step ? e : { step, error: res.error, lost: lost(res.status) }))
     if (unsure(res.status)) await refresh()
-  }, [base, refresh, show, tell])
+  }, [base, clash, refresh, show])
+
+  useEffect(() => { if (conflict) conflictAlert.current?.scrollIntoView?.({ block: 'nearest' }) }, [conflict])
 
   // The parent is part of the answer, so it is looked up without another click: once for each confirmation.
   const asked = useRef(0)
@@ -136,6 +134,8 @@ function Supplier({ id }: { id: string }) {
     setTimeout(() => { if (done || document.activeElement === document.body) heading.current?.focus() })
   }
   const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', view.step, () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
+  // While a decision made here is under way, nobody knows yet whether this comes from that one.
+  const changedByOther = conflict && conflict.step >= mine && (busy === null || busy === 'company') ? conflict.error : null
   const problem = (action: Action) => failed?.action === action && (failed.step ?? view.step) === view.step && (
     <p className="form-error" role="alert" ref={alert}>
       {(failed.silent && action !== 'withdraw') || (failed.lost && action === 'company') ? checkFailed(failed, view.company?.retrievedAt) : failed.error}
@@ -148,6 +148,7 @@ function Supplier({ id }: { id: string }) {
       <h1 className="title">{view.name}</h1>
       <p className="lead">{view.company ? `Confirmed as ${view.company.legalName}, ${view.company.number}.` : 'Not confirmed yet: nobody has said which registered company this is.'}</p>
       <p className="sr-only" role="status">{said?.step !== view.step ? '' : said.about === 'company' ? view.company && companySaid(view.company) : view.parent && parentSaid(view.parent)}</p>
+      {changedByOther && <p className="form-error" role="alert" ref={conflictAlert}>{changedByOther}</p>}
       {view.company ? (
         <>
           <section aria-label="Registered company">
@@ -169,8 +170,8 @@ function Supplier({ id }: { id: string }) {
           <section aria-label="Parent company">
             <h2 className="section-title" tabIndex={-1} ref={parentHeading}>Parent company</h2>
             <p className="form-hint">From GLEIF, the global company ID register, by the company number.</p>
-            <Parent parent={view.parent} busy={parentBusy === view.step} blocked={busy === 'withdraw'} failed={parentError?.step === view.step ? parentError : null}
-              onAsk={editor ? () => { if (busy === 'withdraw') return; if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
+            <Parent parent={view.parent} busy={parentBusy === view.step} failed={parentError?.step === view.step ? parentError : null}
+              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
           </section>
         </>
       ) : (
@@ -263,8 +264,8 @@ function Company({ company: c, children }: { company: SupplierCompany; children:
   )
 }
 
-function Parent({ parent: p, busy, blocked, failed, onAsk }: { parent: SupplierParent | null; busy: boolean; blocked: boolean; failed: { error: string; lost: boolean } | null; onAsk: (() => void) | null }) {
-  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={failed?.error ?? null} retry={onAsk && <button type="button" className="btn" aria-disabled={blocked} onClick={onAsk}>Try again</button>} />
+function Parent({ parent: p, busy, failed, onAsk }: { parent: SupplierParent | null; busy: boolean; failed: { error: string; lost: boolean } | null; onAsk: (() => void) | null }) {
+  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={failed?.error ?? null} retry={onAsk && <button type="button" className="btn" onClick={onAsk}>Try again</button>} />
   return (
     <div className="card supplier-card">
       {p.outcome === 'NoRecord' && <p>GLEIF has no record with this company number. Many companies have none, so it may still have a parent.</p>}
@@ -279,7 +280,7 @@ function Parent({ parent: p, busy, blocked, failed, onAsk }: { parent: SupplierP
         {p.lei && <><dt>GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
         <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
-      {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy || blocked} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
+      {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
       {failed && <p className="form-error" role="alert">{checkFailed(failed, p.retrievedAt)}</p>}
     </div>
   )

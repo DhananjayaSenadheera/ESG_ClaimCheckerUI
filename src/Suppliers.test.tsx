@@ -277,19 +277,74 @@ describe('supplier page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('It failed.')
     await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
     expect(await screen.findByText(/Not confirmed yet/)).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Someone else changed this supplier')
   })
 
-  it('does not ask for the parent of a company that is being taken back', async () => {
-    const asked = fakeApi(['Analyst'], {
-      [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }), [`DELETE ${S}/s1/company?step=1`]: () => new Promise<Response>(() => {}),
+  it('keeps the newer change by someone else when an older one comes in after it, and brings it into view', async () => {
+    let answer: (r: Response) => void = () => {}
+    let seen = 0
+    Element.prototype.scrollIntoView = () => { seen++ }
+    try {
+      fakeApi(['Analyst'], {
+        [`GET ${S}/s1`]: () => json(200, seen ? { ...bare, step: 4 } : confirmed), [search]: () => json(200, hits),
+        [`POST ${S}/s1/parent?step=1`]: () => new Promise<Response>((done) => { answer = done }),
+        [`DELETE ${S}/s1/company?step=1`]: () => json(200, { ...bare, step: 2 }),
+        [`PUT ${S}/s1/company`]: () => json(409, { error: 'Someone else changed this supplier in the meantime.' }),
+      })
+      renderAt('/suppliers/s1')
+      await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
+      await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this supplier')
+      await waitFor(() => expect(seen).toBeGreaterThan(0))
+      await act(async () => answer(json(409, { error: 'Someone else changed this supplier in the meantime.' })))
+      expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
+    } finally { delete (Element.prototype as Partial<Element>).scrollIntoView }
+  })
+
+  it('says nothing about a parent that was asked for while the company was being taken back here', async () => {
+    let taken: (r: Response) => void = () => {}
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }), [search]: () => json(200, hits),
+      [`DELETE ${S}/s1/company?step=1`]: () => new Promise<Response>((done) => { taken = done }),
+      [`POST ${S}/s1/parent?step=1`]: () => json(409, { error: 'Someone else changed this supplier in the meantime.' }),
     })
     renderAt('/suppliers/s1')
     await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
-    const again = within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' })
-    expect(again).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(again)
-    expect(asked.filter((a) => a.startsWith('POST'))).toHaveLength(0)
+    await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await act(async () => taken(json(200, { ...bare, step: 2 })))
+    expect(await screen.findByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says that someone else changed it when the decision made here meanwhile failed, and both', async () => {
+    let answer: (r: Response) => void = () => {}
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }), [`DELETE ${S}/s1/company?step=1`]: () => json(500, { error: 'It failed.' }),
+      [`POST ${S}/s1/parent?step=1`]: () => new Promise<Response>((done) => { answer = done }),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
+    await userEvent.click(screen.getByRole('button', { name: 'This is the wrong company' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('It failed.')
+    await act(async () => answer(json(409, { error: 'Someone else changed this supplier in the meantime.' })))
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual(['Someone else changed this supplier in the meantime.', 'It failed.'])
+  })
+
+  it.each(['company first', 'parent first'])('shows a check that failed and a change by someone else side by side, %s', async (order) => {
+    let views = 0
+    const answers: Record<string, (r: Response) => void> = {}
+    const later = (name: string) => () => new Promise<Response>((done) => { answers[name] = done })
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => (views++ < 2 ? json(200, { ...confirmed, parent }) : json(503, { error: 'Not now.' })),
+      [`POST ${S}/s1/company/check?step=1`]: later('company'), [`POST ${S}/s1/parent?step=1`]: later('parent'),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
+    await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
+    const end = { company: () => answers.company(json(503, { error: 'Companies House did not answer.' })), parent: () => answers.parent(json(409, { error: 'Someone else changed this supplier in the meantime.' })) }
+    for (const name of order === 'company first' ? ['company', 'parent'] as const : ['parent', 'company'] as const) await act(async () => end[name]())
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual(['Someone else changed this supplier in the meantime.', 'Not checked. Companies House did not answer.'])
   })
 
   it('tells a screen reader nothing about a check of an earlier company', async () => {
