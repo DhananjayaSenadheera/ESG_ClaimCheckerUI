@@ -7,6 +7,7 @@ import { parentText, statusText, statusTone, type SupplierSummary, type Supplier
 import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
+import { SupplierRules } from './SupplierRules'
 
 const parent = (s: SupplierSummary) => (s.companyNumber ? parentText(s.parentOutcome, s.parentName) : null)
 
@@ -18,7 +19,7 @@ export function Suppliers() {
   return (
     <>
       <h1 className="title">Suppliers</h1>
-      <p className="lead">The companies you buy from. Start by confirming which registered company each one is. Suppliers do not get a score.</p>
+      <p className="lead">The companies you buy from. Start by confirming which registered company each one is, then see what public records say about it. Suppliers do not get a score.</p>
       {editor && <AddSupplier onFailed={reload} />}
       <h2 className="section-title">All suppliers</h2>
       {load.state === 'loading' && <Loading label="Loading suppliers…" kind="table" />}
@@ -38,6 +39,7 @@ export function Suppliers() {
           { key: 'checked', header: 'Companies House checked', value: (s) => s.checkedAt, cell: (s) => (s.checkedAt ? dateAndTime(s.checkedAt) : '—'), width: '190px' },
         ]} />
       )}
+      <SupplierRules editor={editor} />
     </>
   )
 }
