@@ -51,8 +51,9 @@ function Supplier({ id }: { id: string }) {
   // The parent has its own state: it is looked up by itself, and that must neither hide what else happened nor block taking a wrong company back.
   const [parentBusy, setParentBusy] = useState(0)
   const [parentError, setParentError] = useState<{ step: number; error: string; lost: boolean } | null>(null)
-  // For a screen reader: how a lookup ended, which otherwise only shows as changed text. Nothing about an earlier decision.
-  const [said, setSaid] = useState<{ step: number; text: string } | null>(null)
+  // For a screen reader: which lookup ended, which otherwise only shows as changed text. Its words are made from what is shown, so
+  // they never say anything else. Nothing about an earlier decision.
+  const [said, setSaid] = useState<{ step: number; about: 'company' | 'parent' } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const parentHeading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
@@ -61,16 +62,13 @@ function Supplier({ id }: { id: string }) {
   // Whichever is newer: the page as it was loaded, or the answer to the last thing done here.
   const view = changed && (!loaded || changed.step >= loaded.step) ? changed : loaded
 
-  const held = useRef<SupplierView | null>(null)
-  const acting = useRef(false)
-  /** Gives back what is shown now: when the answer came in late, that is something newer. */
-  const show = useCallback((next: SupplierView) => {
-    held.current = newest(held.current, next)
-    setChanged(held.current)
-    return held.current
-  }, [])
+  // How many decisions were begun here.
+  const mine = useRef(0)
+
+  const show = useCallback((next: SupplierView) => setChanged((now) => newest(now, next)), [])
   const tell = useCallback((f: Failed) => {
-    setFailed(f)
+    // Something that still matters came in since this began: a failure about one decision does not take it away.
+    setFailed((now) => (now?.step === null && f.step !== null ? now : f))
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
   }, [])
 
@@ -81,12 +79,13 @@ function Supplier({ id }: { id: string }) {
   }, [base, show])
 
   const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) => {
-    setBusy(action); setFailed(null); setSaid(null); acting.current = true
+    setBusy(action); setFailed(null); setSaid(null)
+    if (action !== 'company') mine.current++
     const res = await call()
-    setBusy(null); acting.current = false
+    setBusy(null)
     if (res.ok) {
-      const now = show(res.data)
-      if (action === 'company' && now.company) setSaid({ step: now.step, text: companySaid(now.company) })
+      show(res.data)
+      if (action === 'company') setSaid({ step: seen, about: 'company' })
       return true
     }
     // A check is about one company: once another is confirmed, its failure says nothing any more. "Someone else changed this" still does.
@@ -97,16 +96,17 @@ function Supplier({ id }: { id: string }) {
 
   const askParent = useCallback(async (step: number) => {
     setParentBusy(step); setSaid(null); setParentError((e) => (e && e.step > step ? e : null))
+    const before = mine.current
     const res = await api<SupplierView>(`${base}/parent?step=${step}`, { method: 'POST' })
     setParentBusy((now) => (now === step ? 0 : now))
     if (res.ok) {
-      const now = show(res.data)
-      if (now.parent) setSaid({ step: now.step, text: parentSaid(now.parent) })
+      show(res.data)
+      setSaid({ step, about: 'parent' })
       return
     }
     if (res.status === 409) {
-      // It still matters after the newer decision is shown. Unless that was made here: then this person knows, or is about to hear.
-      if (!acting.current && (held.current?.step ?? step) === step) tell({ action: 'company', error: res.error, silent: false, lost: false, step: null })
+      // It still matters after the newer decision is shown. Unless one was begun here since: then this person knows, or hears it from that.
+      if (mine.current === before) tell({ action: 'company', error: res.error, silent: false, lost: false, step: null })
     } else {
       // A failure about an earlier decision never replaces one about a later one.
       setParentError((e) => (e && e.step > step ? e : { step, error: res.error, lost: lost(res.status) }))
@@ -147,7 +147,7 @@ function Supplier({ id }: { id: string }) {
       <p className="crumbs"><Link className="link" to="/suppliers">Suppliers</Link> / {view.name}</p>
       <h1 className="title">{view.name}</h1>
       <p className="lead">{view.company ? `Confirmed as ${view.company.legalName}, ${view.company.number}.` : 'Not confirmed yet: nobody has said which registered company this is.'}</p>
-      <p className="sr-only" role="status">{said?.step === view.step ? said.text : ''}</p>
+      <p className="sr-only" role="status">{said?.step !== view.step ? '' : said.about === 'company' ? view.company && companySaid(view.company) : view.parent && parentSaid(view.parent)}</p>
       {view.company ? (
         <>
           <section aria-label="Registered company">
@@ -169,8 +169,8 @@ function Supplier({ id }: { id: string }) {
           <section aria-label="Parent company">
             <h2 className="section-title" tabIndex={-1} ref={parentHeading}>Parent company</h2>
             <p className="form-hint">From GLEIF, the global company ID register, by the company number.</p>
-            <Parent parent={view.parent} busy={parentBusy === view.step} failed={parentError?.step === view.step ? parentError : null}
-              onAsk={editor ? () => { if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
+            <Parent parent={view.parent} busy={parentBusy === view.step} blocked={busy === 'withdraw'} failed={parentError?.step === view.step ? parentError : null}
+              onAsk={editor ? () => { if (busy === 'withdraw') return; if (!view.parent) parentHeading.current?.focus(); void askParent(view.step) } : null} />
           </section>
         </>
       ) : (
@@ -263,8 +263,8 @@ function Company({ company: c, children }: { company: SupplierCompany; children:
   )
 }
 
-function Parent({ parent: p, busy, failed, onAsk }: { parent: SupplierParent | null; busy: boolean; failed: { error: string; lost: boolean } | null; onAsk: (() => void) | null }) {
-  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={failed?.error ?? null} retry={onAsk && <button type="button" className="btn" onClick={onAsk}>Try again</button>} />
+function Parent({ parent: p, busy, blocked, failed, onAsk }: { parent: SupplierParent | null; busy: boolean; blocked: boolean; failed: { error: string; lost: boolean } | null; onAsk: (() => void) | null }) {
+  if (!p) return busy ? <Loading label="Looking up the parent in GLEIF…" /> : <NotChecked error={failed?.error ?? null} retry={onAsk && <button type="button" className="btn" aria-disabled={blocked} onClick={onAsk}>Try again</button>} />
   return (
     <div className="card supplier-card">
       {p.outcome === 'NoRecord' && <p>GLEIF has no record with this company number. Many companies have none, so it may still have a parent.</p>}
@@ -279,7 +279,7 @@ function Parent({ parent: p, busy, failed, onAsk }: { parent: SupplierParent | n
         {p.lei && <><dt>GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
         <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
-      {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
+      {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy || blocked} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}
       {failed && <p className="form-error" role="alert">{checkFailed(failed, p.retrievedAt)}</p>}
     </div>
   )
