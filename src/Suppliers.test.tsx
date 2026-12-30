@@ -89,7 +89,7 @@ describe('supplier page', () => {
     })
     renderAt('/suppliers/s1')
     const pick = await screen.findByRole('button', { name: 'Confirm this company: HAZEL KNITWEAR LIMITED, 01234567' })
-    expect(screen.getByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(screen.getByText(/^Not confirmed/)).toBeInTheDocument()
     expect(asked.some((a) => !a.startsWith('GET'))).toBe(false)
     await userEvent.click(pick)
     const facts = await screen.findByRole('region', { name: 'Registered company' })
@@ -171,7 +171,7 @@ describe('supplier page', () => {
     await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this supplier')
-    expect(screen.queryByText(/Not confirmed yet/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Not confirmed/)).not.toBeInTheDocument()
     expect(asked.filter((a) => a === search)).toHaveLength(2) // strict mode's two, and none after
     show(json(200, { ...confirmed, step: 3, company: { ...company, legalName: 'OTHER LIMITED' }, parent }))
     expect(await screen.findByText('Confirmed as OTHER LIMITED, 01234567.')).toBeInTheDocument()
@@ -192,12 +192,12 @@ describe('supplier page', () => {
     expect(await screen.findByRole('table', { name: 'First 2 of 57 suggestions' })).toBeInTheDocument()
     await act(async () => answer(late()))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(screen.getByText(/^Not confirmed/)).toBeInTheDocument()
   })
 
   it.each([
     ['another company', { ...confirmed, step: 3, company: { ...company, number: 'SC012345', legalName: 'OTHER LIMITED' }, parent }, 'Confirmed as OTHER LIMITED, SC012345.'],
-    ['no company', { ...bare, step: 2 }, /Not confirmed yet/],
+    ['no company', { ...bare, step: 2 }, /^Not confirmed/],
   ])('says that someone else changed it when the parent was asked for, and shows %s', async (_, now, text) => {
     let changed = false
     fakeApi(['Analyst'], {
@@ -243,7 +243,7 @@ describe('supplier page', () => {
     renderAt('/suppliers/s1')
     await userEvent.click(within(await screen.findByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
     await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
-    expect(await screen.findByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Not confirmed/)).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
     await act(async () => answer(end()))
     expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
@@ -260,7 +260,7 @@ describe('supplier page', () => {
     renderAt('/suppliers/s1')
     await userEvent.click(within(await screen.findByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
     await userEvent.click(within(screen.getByRole('region', { name: 'Registered company' })).getByRole('button', { name: 'Check again' }))
-    expect(await screen.findByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Not confirmed/)).toBeInTheDocument()
     await act(async () => answer(json(409, { error: 'Someone else changed this supplier in the meantime.' })))
     expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this supplier')
   })
@@ -276,7 +276,7 @@ describe('supplier page', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('It failed.')
     await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
-    expect(await screen.findByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Not confirmed/)).toBeInTheDocument()
     expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Someone else changed this supplier')
   })
 
@@ -330,7 +330,7 @@ describe('supplier page', () => {
     await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await act(async () => taken(json(200, { ...bare, step: 2 })))
-    expect(await screen.findByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Not confirmed/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -384,7 +384,7 @@ describe('supplier page', () => {
   it('tells a screen reader the newer parent when one comes in after the answer', async () => {
     let views = 0
     let reread: (r: Response) => void = () => {}
-    const newer = { ...parent, name: 'NEWER HOLDINGS PLC', retrievedAt: '2026-12-29T12:05:00Z' }
+    const newer = { ...parent, name: 'NEWER HOLDINGS S.A.', retrievedAt: '2026-12-29T12:05:00Z' }
     fakeApi(['Analyst'], {
       [`GET ${S}/s1`]: () => (views++ < 2 ? json(200, { ...confirmed, parent: { ...parent, retrievedAt: '2026-12-29T11:00:00Z' } }) : new Promise<Response>((done) => { reread = done })),
       [`POST ${S}/s1/company/check?step=1`]: () => json(503, { error: 'Companies House did not answer.' }),
@@ -395,7 +395,7 @@ describe('supplier page', () => {
     await userEvent.click(within(screen.getByRole('region', { name: 'Parent company' })).getByRole('button', { name: 'Check again' }))
     expect(await screen.findByText('Parent company found: HAZEL HOLDINGS DAC.')).toBeInTheDocument()
     await act(async () => reread(json(200, { ...confirmed, parent: newer })))
-    expect(screen.getByText('Parent company found: NEWER HOLDINGS PLC.')).toBeInTheDocument()
+    expect(screen.getByText('Parent company found: NEWER HOLDINGS S.A.')).toBeInTheDocument()
   })
 
   it('keeps the reason why the parent is not checked when the company is checked again', async () => {
@@ -422,6 +422,50 @@ describe('supplier page', () => {
     await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
     expect(await screen.findByText('Confirmed as HAZEL KNITWEAR LIMITED, 01234567.')).toBeInTheDocument()
     expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument() // it was saved, so nothing is wrong
+  })
+
+  it('still says that no answer came when another company turns out to be confirmed, or a confirmation is still there', async () => {
+    let views = 0
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, views++ < 2 ? bare : { ...confirmed, company: { ...company, number: 'SC012345', legalName: 'OTHER LIMITED' }, parent }), [search]: () => json(200, hits),
+      [`PUT ${S}/s1/company`]: () => new Response('<html>', { status: 504 }), [`DELETE ${S}/s1/company?step=1`]: () => new Response('<html>', { status: 504 }),
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
+    expect(await screen.findByText('Confirmed as OTHER LIMITED, SC012345.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'This is the wrong company' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('says that a confirmation was taken back, also when only the answer was lost', async () => {
+    let taken = false
+    fakeApi(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, taken ? { ...bare, step: 2 } : { ...confirmed, parent }), [search]: () => json(200, hits),
+      [`DELETE ${S}/s1/company?step=1`]: () => { taken = true; return new Response('<html>', { status: 504 }) },
+    })
+    renderAt('/suppliers/s1')
+    await userEvent.click(await screen.findByRole('button', { name: 'This is the wrong company' }))
+    expect(await screen.findByText('Not confirmed: the last choice was taken back.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says whose GLEIF record it is, so that nobody takes it for the parent\'s', async () => {
+    fakeApi(['Viewer'], { [`GET ${S}/s1`]: () => json(200, { ...confirmed, parent }) })
+    renderAt('/suppliers/s1')
+    const region = await screen.findByRole('region', { name: 'Parent company' })
+    const about = within(region).getByText('This company in GLEIF').nextElementSibling
+    expect(about).toHaveTextContent('HAZEL000000000000001, not renewed, so it may be out of date')
+  })
+
+  it('says why a name of one letter is not looked up', async () => {
+    fakeApi(['Analyst'], { [`GET ${S}/s1`]: () => json(200, { ...bare, name: 'X' }), [`GET ${S}/s1/matches?q=Xy`]: () => json(200, hits) })
+    renderAt('/suppliers/s1')
+    expect(await screen.findByText('Not looked up yet: type at least two characters.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Company name or number'), 'y{Enter}')
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(screen.queryByText(/Not looked up yet/)).not.toBeInTheDocument()
   })
 
   it('shows what was saved when something in between fails after a confirmation', async () => {
@@ -434,6 +478,7 @@ describe('supplier page', () => {
     await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
     expect(await screen.findByText('Confirmed as HAZEL KNITWEAR LIMITED, 01234567.')).toBeInTheDocument()
     expect(screen.queryByText(/Not checked/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument() // it was saved, so nothing is wrong
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Registered company' })).toHaveFocus()) // the pressed button is gone
   })
 
@@ -511,7 +556,7 @@ describe('supplier page', () => {
     renderAt('/suppliers/s1')
     await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not checked. Companies House did not answer.')
-    expect(screen.getByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(screen.getByText(/^Not confirmed/)).toBeInTheDocument()
   })
 
   it('takes a confirmation back and keeps the facts when checking again fails', async () => {
@@ -720,7 +765,7 @@ describe('supplier page', () => {
     renderAt('/suppliers/s1')
     await userEvent.click(await screen.findByRole('button', { name: /HAZEL KNITWEAR LIMITED, 01234567/ }))
     expect((await screen.findByRole('alert')).textContent).toBe('Companies House has no company with the number 01234567. Nothing was confirmed.')
-    expect(screen.getByText(/Not confirmed yet/)).toBeInTheDocument()
+    expect(screen.getByText(/^Not confirmed/)).toBeInTheDocument()
   })
 
   it('never shows the answer about one supplier on the page of another', async () => {

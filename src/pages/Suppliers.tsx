@@ -28,7 +28,7 @@ export function Suppliers() {
       )}
       {load.state === 'ready' && load.data.length > 0 && (
         <DataTable label="Your suppliers" rows={load.data} rowKey={(s) => s.id} initialSort={{ key: 'name', dir: 'asc' }} columns={[
-          { key: 'name', header: 'Supplier', value: (s) => s.name, filter: 'text', cell: (s) => <Link className="link" to={`/suppliers/${s.id}`}>{s.name}</Link> },
+          { key: 'name', header: 'Supplier', value: (s) => s.name, filter: 'text', cell: (s) => <Link className="link supplier-name" to={`/suppliers/${s.id}`}>{s.name}</Link> },
           { key: 'legal', header: 'Registered company', value: (s) => s.legalName ?? 'Not confirmed', filter: 'text', cell: (s) => s.legalName ?? <span className="pill">Not confirmed</span> },
           { key: 'number', header: 'Company number', value: (s) => s.companyNumber, filter: 'text', cell: (s) => s.companyNumber ?? '—', width: '150px' },
           { key: 'status', header: 'Status', value: (s) => (s.companyNumber ? statusText(s.status, s.statusDetail) : null), filter: 'select',

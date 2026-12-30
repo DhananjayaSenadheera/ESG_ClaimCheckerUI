@@ -870,4 +870,17 @@ button.label-n:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .dt-wrap + .form-hint { margin-top: 12px; }
 section[aria-label='Which company is it?'] > .inline-form { margin-bottom: 24px; }
 section[aria-label='Which company is it?'] > .form-error { margin-bottom: 16px; }
+section[aria-label='Which company is it?'] > .form-hint { overflow-wrap: anywhere; }
+.supplier-name { display: block; min-width: 180px; max-width: 420px; overflow-wrap: anywhere; } /* one long word must not push the other columns away */
+.crumbs, .title, .lead, .empty { overflow-wrap: anywhere; }
+/* On a phone each suggestion is a card: what tells the companies apart stands above the button that confirms one. */
+@media (max-width: 640px) {
+  section[aria-label='Which company is it?'] .dt thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  section[aria-label='Which company is it?'] .dt, section[aria-label='Which company is it?'] .dt tbody { display: block; }
+  section[aria-label='Which company is it?'] .dt tbody tr { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border-bottom: 1px solid var(--line-strong); }
+  section[aria-label='Which company is it?'] .dt tbody tr:last-child { border-bottom: 0; }
+  section[aria-label='Which company is it?'] .dt tbody td { border: 0; padding: 0; overflow-wrap: anywhere; }
+  section[aria-label='Which company is it?'] .dt tbody td:first-child { font-weight: 600; }
+  section[aria-label='Which company is it?'] .dt tbody td:nth-child(4)::before { content: 'Registered on '; color: var(--text-muted); }
+}
 .cell-source { display: block; color: var(--text-muted); font-size: 12px; }

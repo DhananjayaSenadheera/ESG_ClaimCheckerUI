@@ -32,7 +32,7 @@ const checkFailed = (f: { error: string; lost: boolean }, factsAt?: string) =>
   f.lost && factsAt ? `No usable answer came back. ${f.error} What you see is the check of ${dateAndTime(factsAt)}.` : `Not checked. ${f.error}`
 
 const companySaid = (c: SupplierCompany) => `Companies House checked. Status: ${statusText(c.status, c.statusDetail)}.`
-const parentSaid = (p: SupplierParent) => (p.outcome === 'Found' ? `Parent company found: ${p.name}.` : `GLEIF checked. ${parentText(p.outcome, p.name)}.`)
+const parentSaid = (p: SupplierParent) => (p.outcome === 'Found' ? `Parent company found: ${p.name?.replace(/\.$/, '')}.` : `GLEIF checked. ${parentText(p.outcome, p.name)}.`)
 
 export function SupplierPage() {
   const { id = '' } = useParams()
@@ -75,9 +75,10 @@ function Supplier({ id }: { id: string }) {
   const refresh = useCallback(async () => {
     const now = await api<SupplierView>(base)
     if (now.ok) show(now.data)
+    return now.ok ? now.data : null
   }, [base, show])
 
-  const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) => {
+  const run = useCallback(async (action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>, number: string | null = null) => {
     setBusy(action); setFailed(null); setSaid(null)
     if (action === 'company') setConflict(null) // a decision takes it away once it is made, see mine
     const res = await call()
@@ -92,8 +93,11 @@ function Supplier({ id }: { id: string }) {
     // A check is about one company: once another is confirmed, its failure says nothing any more.
     else setFailed({ action, error: res.error, silent: registerSilent(res.status), lost: lost(res.status), step: action === 'company' ? seen : null })
     setTimeout(() => alert.current?.scrollIntoView?.({ block: 'nearest' }))
-    if (unsure(res.status)) await refresh()
-    return false
+    const now = unsure(res.status) ? await refresh() : null
+    // Only the answer was lost: what was wanted is there, so nothing went wrong.
+    if (action === 'company' || !lost(res.status) || !now || now.step <= seen || (now.company?.number ?? null) !== number) return false
+    setFailed(null); setMine(now.step)
+    return true
   }, [clash, refresh, show])
 
   const askParent = useCallback(async (step: number) => {
@@ -130,11 +134,11 @@ function Supplier({ id }: { id: string }) {
   }
 
   /** When the button that was pressed goes away, the keyboard moves to the part that changed. */
-  async function decide(action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>) {
-    const done = await run(action, seen, call)
+  async function decide(action: Action, seen: number, call: () => Promise<ApiResult<SupplierView>>, number: string | null = null) {
+    const done = await run(action, seen, call, number)
     setTimeout(() => { if (done || document.activeElement === document.body) heading.current?.focus() })
   }
-  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', view.step, () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } })) }
+  const confirm = (companyNumber: string) => { setPicked(companyNumber); return decide('confirm', view.step, () => api<SupplierView>(`${base}/company`, { method: 'PUT', body: { companyNumber, step: view.step } }), companyNumber) }
   // While a decision made here is under way, nobody knows yet whether this comes from that one.
   const changedByOther = conflict && conflict.step >= mine && (busy === null || busy === 'company') ? conflict.error : null
   const problem = (action: Action) => failed?.action === action && (failed.step ?? view.step) === view.step && (
@@ -147,7 +151,7 @@ function Supplier({ id }: { id: string }) {
     <>
       <p className="crumbs"><Link className="link" to="/suppliers">Suppliers</Link> / {view.name}</p>
       <h1 className="title">{view.name}</h1>
-      <p className="lead">{view.company ? `Confirmed as ${view.company.legalName}, ${view.company.number}.` : 'Not confirmed yet: nobody has said which registered company this is.'}</p>
+      <p className="lead">{view.company ? `Confirmed as ${view.company.legalName}, ${view.company.number}.` : view.step ? 'Not confirmed: the last choice was taken back.' : 'Not confirmed yet: nobody has said which registered company this is.'}</p>
       <p className="sr-only" role="status">{said?.step !== view.step ? '' : said.about === 'company' ? view.company && companySaid(view.company) : view.parent && parentSaid(view.parent)}</p>
       {changedByOther && <p className="form-error" role="alert" ref={conflictAlert}>{changedByOther}</p>}
       {view.company ? (
@@ -205,6 +209,7 @@ function Matches({ base, name, children, ...confirming }: Confirming & { base: s
         <button type="submit" className="btn" disabled={words.trim().length < 2}>Search</button>
       </form>
       {children}
+      {!search.words && <p className="form-hint">Not looked up yet: type at least two characters.</p>}
       <p className="sr-only" role="status">{said}</p>
       {search.words && <Results key={search.n} url={`${base}/matches?q=${encodeURIComponent(search.words)}`} words={search.words} onSaid={setSaid}
         onRetry={() => { field.current?.focus(); ask(search.words) }} {...confirming} />}
@@ -278,7 +283,7 @@ function Parent({ parent: p, busy, failed, onAsk }: { parent: SupplierParent | n
             <dd>{p.parentLei ? <a className="link" href={gleifRecord(p.parentLei)} target="_blank" rel="noopener noreferrer">{p.name}</a> : p.name}{p.country ? ` (${p.country})` : ''}</dd>
           </>
         )}
-        {p.lei && <><dt>GLEIF record</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
+        {p.lei && <><dt>This company in GLEIF</dt><dd><a className="link" href={gleifRecord(p.lei)} target="_blank" rel="noopener noreferrer">{p.lei}</a>{leiNote(p.leiStatus)}</dd></>}
         <dt>Source</dt><dd>GLEIF, checked {dateAndTime(p.retrievedAt)}</dd>
       </dl>
       {onAsk && <div className="cell-actions"><button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) onAsk() }}>{busy ? 'Checking…' : 'Check again'}</button></div>}

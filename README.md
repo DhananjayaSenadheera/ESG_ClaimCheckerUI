@@ -21,7 +21,7 @@ The top bar shows whether the API is reachable.
 
 ## Suppliers
 
-`/suppliers` lists the companies the customer buys from, apart from their own companies. When an analyst or admin opens one that is not confirmed yet, the app looks its name up in Companies House and suggests companies. Nothing counts as confirmed until they pick one. After that the page shows its legal name, number and status from Companies House and its parent from GLEIF, each with the date it was checked. When a register gives no answer, or no key is set up, the page says "Not checked" with the reason, never that nothing was found. Suppliers do not get a score.
+`/suppliers` lists the companies the customer buys from, apart from their own companies. When an analyst or admin opens one that is not confirmed yet, the app looks its name up in Companies House and suggests companies. Nothing counts as confirmed until they pick one. After that the page shows its legal name, number and status from Companies House and its parent from GLEIF, each with the date it was checked. When a register gives no answer, or no key is set up, the page says "Not checked" with the reason, never that nothing was found. A wrong choice can be taken back, and both registers can be asked again. When someone else changed the supplier meanwhile, the page says so and shows what is there now. Suppliers do not get a score.
 
 ## Docker
 
@@ -30,9 +30,11 @@ The top bar shows whether the API is reachable.
 ## Checks
 
 ```bash
+npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run size # after a build
 ```
 
 ## Stack
