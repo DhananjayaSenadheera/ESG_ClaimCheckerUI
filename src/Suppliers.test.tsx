@@ -13,6 +13,7 @@ const json = (status: number, body?: unknown) => new Response(body === undefined
 
 function fakeApi(roles: string[], routes: Record<string, Handler>) {
   const asked: string[] = []
+  let step = 1
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${String(input)}`
     if (key === 'GET /health') return new Response('Healthy')
@@ -20,11 +21,14 @@ function fakeApi(roles: string[], routes: Record<string, Handler>) {
     if (key === 'GET /api/v1/companies') return json(200, [])
     // The parts with public records and rules have tests of their own.
     if (key === 'GET /api/v1/supplier-rules' || key.endsWith('/screen/decisions')) return json(200, [])
-    if (key.endsWith('/screen')) return json(200, { step: 1, copyDays: 30, names: ['Hazel'], ownNames: false, rules: [], search: null, result: null, seen: null, links: [] })
+    if (key.endsWith('/screen')) return json(200, { step, names: ['Hazel'], ownNames: false, rules: [], search: null, result: null, seen: null, links: [] })
     asked.push(key)
     const h = routes[key]
     if (!h) throw new Error(`Unexpected request ${key}`)
-    return h(init)
+    const res = await h(init)
+    const seen = await res.clone().json().catch(() => null)
+    if (typeof seen?.step === 'number') step = seen.step // the records belong to the confirmation that is there now
+    return res
   }))
   return asked
 }

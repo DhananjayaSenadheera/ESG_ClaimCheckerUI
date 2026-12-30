@@ -33,6 +33,8 @@ type Props<T> = {
   onExpand?: (row: T) => void
   empty?: ReactNode
   initialSort?: Sort
+  /** What stands under the table and works on the rows that the filters leave, such as "Set all to ...". */
+  footer?: (shown: T[]) => ReactNode
   /** Off for small tables that do not need the filter row or toolbar. */
   tools?: boolean
 }
@@ -44,7 +46,7 @@ const text = (v: unknown) => (v === null || v === undefined ? '' : String(v))
  * headers, a sticky header, a row count with "Clear filters", and rows that open
  * to show details.
  */
-export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, onExpand, empty, initialSort = null, tools = true }: Props<T>) {
+export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel, onExpand, empty, initialSort = null, footer, tools = true }: Props<T>) {
   const [sort, setSort] = useState<Sort>(initialSort)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -178,6 +180,7 @@ export function DataTable<T>({ label, rows, columns, rowKey, expand, expandLabel
           </tbody>
         </table>
       </div>
+      {footer?.(shown)}
     </div>
   )
 }

@@ -24,14 +24,14 @@ const test = (name: (typeof TESTS)[number], more: Partial<TestResult> = {}): Tes
 })
 const record = (key: string, title: string) => ({ key, title, why: 'FoundBySearch' as const, url: `https://www.asa.org.uk/rulings/${key}.html`, date: '28 November 2023', facts: [{ label: 'Outcome', value: 'Upheld' }] })
 const result: ScreenResult = {
-  version: 'screen-v1', companyNumber: '01234567', legalName: 'HAZEL KNITWEAR LIMITED', parentName: null, rules: [], tests: [
+  version: 'screen-v1', companyNumber: '01234567', legalName: 'HAZEL KNITWEAR LIMITED', parentName: null, copyDays: 30, rules: [], tests: [
     test('Sbti', { state: 'NotChecked', gaps: [{ kind: 'NoCopy', about: 'Science Based Targets' }], sources: [{ name: 'Science Based Targets', fileHash: null, lookedAt: null, dataTo: null, byHand: false }] }),
     test('EuEmissions'), test('UkEmissions'), test('Offsets'),
     test('Asa', { state: 'NotChecked', waiting: 2, records: [{ record: record('one', 'Hazel Ltd'), relation: null }, { record: record('two', 'Hazel Farms'), relation: null }], informal: [{ words: 'Hazel', count: 3 }] }),
     test('Cma'),
   ],
 }
-const empty: ScreenView = { step: 1, copyDays: 30, names: ['HAZEL KNITWEAR', 'Hazel'], ownNames: false, rules: [], search: null, result: null, seen: null, links: [] }
+const empty: ScreenView = { step: 1, names: ['HAZEL KNITWEAR', 'Hazel'], ownNames: false, rules: [], search: null, result: null, seen: null, links: [] }
 const looked: ScreenView = { ...empty, search: { step: 1, requestedBy: 'me@example.test', requestedAt: at, parentChecked: true }, result, seen: 'a'.repeat(64) }
 
 function open(roles: string[], routes: Record<string, Handler>, path = '/suppliers/s1') {
@@ -107,7 +107,7 @@ describe('public records of a supplier', () => {
     expect(screen.getByText('Save your answers about the possible records first.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Set the other 1 to “Neither”' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save 2 answers' }))
-    await waitFor(() => expect(body).toEqual({ step: 1, records: [{ test: 'Asa', key: 'one', relation: 'Company', seen: 0 }, { test: 'Asa', key: 'two', relation: 'Neither', seen: 0 }] }))
+    await waitFor(() => expect(body).toEqual({ step: 1, search: 1, records: [{ test: 'Asa', key: 'one', relation: 'Company', seen: 0 }, { test: 'Asa', key: 'two', relation: 'Neither', seen: 0 }] }))
   })
 
   it('shows what is there now when someone else answered first', async () => {
@@ -120,6 +120,70 @@ describe('public records of a supplier', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save 1 answer' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Something changed meanwhile.')
     expect(await screen.findByText(/^other@example\.test/)).toBeInTheDocument()
+  })
+
+  it('never hides a colleague’s newer answer behind one that is not saved', async () => {
+    let theirs = false
+    const now = { ...looked, result: { ...result, tests: result.tests.map((t) => (t.test === 'Asa' ? { ...t, records: t.records.map((r, i) => (i ? r : { ...r, relation: 'Neither' })) } : t)) },
+      links: [{ test: 'Asa', key: 'one', title: 'Hazel Ltd', relation: 'Neither', step: 1, decidedBy: 'other@example.test', decidedAt: at }] }
+    const bodies: unknown[] = []
+    open(['Analyst'], { [`GET ${P}`]: () => json(200, theirs ? now : looked), [`PUT ${P}/records`]: (init) => { theirs = true; bodies.push(sent(init)); return json(409, { error: 'Something changed meanwhile.' }) } })
+    await screen.findByRole('table', { name: 'Possible records' })
+    await pick('What it is about: Hazel Ltd', 'This company')
+    await pick('What it is about: Hazel Farms', 'Its parent')
+    await userEvent.click(screen.getByRole('button', { name: 'Save 2 answers' }))
+    expect(await screen.findByText(/^other@example\.test/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'What it is about: Hazel Ltd' })).toHaveTextContent('Neither')
+    await userEvent.click(screen.getByRole('button', { name: 'Save 1 answer' })) // the other one is still mine to save
+    await waitFor(() => expect(bodies[1]).toEqual({ step: 1, search: 1, records: [{ test: 'Asa', key: 'two', relation: 'Parent', seen: 0 }] }))
+  })
+
+  it('sets only the records that are shown, and answers can be cleared', async () => {
+    open(['Analyst'], {})
+    await screen.findByRole('table', { name: 'Possible records' })
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter Record' }), 'Farms')
+    await userEvent.click(screen.getByRole('button', { name: 'Set the other 1 shown here to “Neither”' }))
+    expect(screen.getByRole('button', { name: 'Save 1 answer' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Look again' })).toBeDisabled() // it would throw the answer away
+    await userEvent.click(screen.getByRole('button', { name: 'Clear unsaved answers' }))
+    expect(screen.getByRole('button', { name: 'Save answers' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('button', { name: 'Look again' })).toBeEnabled()
+  })
+
+  it('stays as it is when the parent is found but the records cannot be read again', async () => {
+    let asks = 0
+    let arrives = () => {}
+    const found = new Promise<void>((done) => { arrives = done })
+    open(['Analyst'], {
+      [`GET ${S}/s1`]: () => json(200, { ...supplier, parent: null }),
+      [`POST ${S}/s1/parent?step=1`]: async () => { await found; return json(200, supplier) },
+      [`GET ${P}`]: () => (asks++ < 2 ? json(200, looked) : json(500, {})), // the test's strict mode asks twice
+    })
+    await screen.findByRole('table', { name: 'Possible records' })
+    await userEvent.type(screen.getByLabelText('Why?'), 'Half a note')
+    const before = asks
+    arrives()
+    await waitFor(() => expect(asks).toBeGreaterThan(before))
+    await waitFor(() => expect(screen.queryByText(/The parent was not looked up yet/)).not.toBeInTheDocument())
+    expect(screen.getByRole('table', { name: 'Possible records' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Why?')).toHaveValue('Half a note')
+  })
+
+  it('says when there are too many names', async () => {
+    open(['Analyst'], {})
+    await screen.findByRole('table', { name: 'What the sources say' })
+    await userEvent.type(screen.getByLabelText('Names to search with, one on each line'), '{enter}a{enter}b{enter}c{enter}d{enter}e')
+    expect(screen.getByText('These are 7 names. Take out 1.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Look again' })).toBeDisabled()
+  })
+
+  it('never shows the records of another company under this one', async () => {
+    let company = supplier
+    open(['Analyst'], { [`GET ${S}/s1`]: () => json(200, company),
+      [`GET ${P}`]: () => { company = { ...supplier, step: 3, company: { ...supplier.company, number: '07654321', legalName: 'MOSS LIMITED' } }; return json(200, { ...looked, step: 3, names: ['Moss'] }) } })
+    await screen.findByRole('table', { name: 'What the sources say' })
+    expect(screen.getAllByText('MOSS LIMITED').length).toBeGreaterThan(0)
+    expect(screen.queryByText('HAZEL KNITWEAR LIMITED')).not.toBeInTheDocument()
   })
 
   it('keeps the page and the typed names when a search fails', async () => {
@@ -135,7 +199,7 @@ describe('public records of a supplier', () => {
 
 describe('the decision', () => {
   const rules = [{ id: 'r1', text: 'We ask for a climate target', test: 'Sbti' as const, fact: 'NotChecked' as const, answer: null }, { id: 'r2', text: 'Makes tobacco products', test: null, fact: null, answer: null }]
-  const made = { id: 'd1', choice: 'LookCloser', note: 'Ask for the ruling.', decidedBy: 'me@example.test', decidedAt: at, result: { ...result, rules: [rules[0], { ...rules[1], answer: 'No' }] }, seal: 'b'.repeat(64) }
+  const made = { id: 'd1', step: 1, choice: 'LookCloser', note: 'Ask for the ruling.', decidedBy: 'me@example.test', decidedAt: at, result: { ...result, rules: [rules[0], { ...rules[1], answer: 'No' }] }, seal: 'b'.repeat(64) }
 
   it('is never suggested or chosen in advance, and is recorded once with the note and answers', async () => {
     let bodies: unknown[] = []
@@ -156,10 +220,52 @@ describe('the decision', () => {
     await pick('Your answer: Makes tobacco products', 'No')
     await userEvent.dblClick(save)
     const kept = await screen.findByRole('table', { name: 'Decisions so far' })
-    expect(bodies).toEqual([{ step: 1, seen: 'a'.repeat(64), choice: 'LookCloser', note: 'Ask for the ruling.', answers: { r2: 'No' } }])
+    expect(bodies).toEqual([{ step: 1, last: 0, seen: 'a'.repeat(64), choice: 'LookCloser', note: 'Ask for the ruling.', answers: { r2: 'No' } }])
     expect(row(kept, 'Ask for the ruling.').getAllByRole('cell')[3]).toHaveTextContent(/^me@example\.test29 Dec 2026/)
     expect(within(kept).getByText('Look closer').className).toBe('')
     options.forEach((o) => expect(o).not.toBeChecked())
+  })
+
+  it('is not recorded twice when only the answer was lost, and says so when nobody knows', async () => {
+    let kept: unknown[] = [], arrives = true
+    const lasts: number[] = []
+    const mineToo = { ...made, result }
+    open(['Analyst'], { [`GET ${P}/decisions`]: () => json(200, kept), [`POST ${P}/decisions`]: (init) => { lasts.push(sent(init).last); if (arrives) kept = [mineToo]; return json(lasts.length > 3 ? 409 : 502, {}) } })
+    const mine = within(await screen.findByRole('region', { name: 'Your decision' }))
+    const say = async () => {
+      await userEvent.click(mine.getByRole('radio', { name: 'Look closer' }))
+      await userEvent.type(mine.getByLabelText('Why?'), 'Ask for the ruling.')
+      await userEvent.click(mine.getByRole('button', { name: 'Record decision' }))
+    }
+    await say()
+    expect(await screen.findByRole('table', { name: 'Decisions so far' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(mine.getByLabelText('Why?')).toHaveValue(''))
+    arrives = false
+    await say()
+    expect(await screen.findByRole('alert')).toHaveTextContent('It may have been recorded: look at “Decisions so far”')
+    expect(mine.getByLabelText('Why?')).toHaveValue('Ask for the ruling.')
+    kept = [{ ...made, id: 'd2', step: 2, note: 'Someone else’s.' }, mineToo] // it cannot be told from here whose this is
+    await userEvent.click(mine.getByRole('button', { name: 'Record decision' }))
+    await screen.findByText('Someone else’s.')
+    await userEvent.click(mine.getByRole('button', { name: 'Record decision' }))
+    await waitFor(() => expect(lasts).toEqual([0, 1, 1, 1])) // the server refuses the later ones if one did arrive
+    expect(await screen.findByText(/^Something changed since, and perhaps your decision was recorded/)).toBeInTheDocument()
+  })
+
+  it('keeps what was typed when the earlier decisions cannot be read, and reads them again on request', async () => {
+    let fails = false
+    open(['Analyst'], { [`GET ${P}/decisions`]: () => (fails ? json(500, {}) : json(200, [])), [`POST ${P}/decisions`]: () => { fails = true; return json(503, {}) } })
+    const mine = within(await screen.findByRole('region', { name: 'Your decision' }))
+    await userEvent.click(mine.getByRole('radio', { name: 'Look closer' }))
+    await userEvent.type(mine.getByLabelText('Why?'), 'Ask first.')
+    await userEvent.click(mine.getByRole('button', { name: 'Record decision' }))
+    await screen.findByText(/^The earlier decisions could not be read/)
+    fails = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText(/^The earlier decisions could not be read/)).not.toBeInTheDocument())
+    expect(mine.getByLabelText('Why?')).toHaveValue('Ask first.')
+    expect(mine.getByRole('button', { name: 'Record decision' })).toBeEnabled()
   })
 
   it('shows what it rests on, and says when that is no longer the same', async () => {

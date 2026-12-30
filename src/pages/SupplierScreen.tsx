@@ -3,9 +3,10 @@ import { api, type ApiResult } from '../api/client'
 import { useLoad } from '../api/companies'
 import { dateAndTime, formatRulingDate } from '../api/dates'
 import {
-  answerText, choiceText, gapText, relationText, stateText, testName, whyText,
+  MOST_NAMES, answerText, choiceText, gapText, relationText, stateText, testName, whyText,
   type Choice, type Decision, type Relation, type Replay, type RuleAnswer, type RuleResult, type ScreenResult, type ScreenView, type State, type Test, type TestResult,
 } from '../api/supplierScreen'
+import { useSession } from '../auth/session'
 import { DataTable } from '../components/DataTable'
 import { Loading } from '../components/Loading'
 import { Select } from '../components/Select'
@@ -17,30 +18,52 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((n, 
 /** All three look alike on purpose: a record is not good or bad news. */
 const StatePill = ({ state }: { state: State }) => <span className="pill">{stateText[state]}</span>
 
+/** What a person picked for a record and has not saved. It counts only for what they saw: `on` is that answer and reason. */
+type Draft = { relation: Relation; on: string }
+const lost = (status: number) => status === 0 || status >= 500
+
 type Props = { base: string; step: number; editor: boolean; parentAt?: string; onChanged: () => Promise<unknown> }
 
 /** What public records say about a confirmed supplier, and what the customer decided. Never a score, a colour or a suggestion. */
 export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Props) {
-  const [load, reload] = useLoad<ScreenView>(base)
+  const { session } = useSession()
+  const me = session.state === 'signed-in' ? session.me.email : null
+  const [load] = useLoad<ScreenView>(base)
   const [changed, setChanged] = useState<ScreenView | null>(null)
   const [decisions, reloadDecisions] = useLoad<Decision[]>(`${base}/decisions`)
   const [busy, setBusy] = useState<'search' | 'records' | 'decide' | null>(null)
   const [failed, setFailed] = useState<{ at: 'search' | 'records' | 'decide'; error: string } | null>(null)
   const [names, setNames] = useState<string | null>(null)
-  const [said, setSaid] = useState<Record<string, Relation>>({})
+  const [said, setSaid] = useState<Record<string, Draft>>({})
+  const [note, setNote] = useState('')
   const [told, setTold] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
+  /** The last decision seen when one was sent whose answer got lost. */
+  const unsure = useRef<number | null>(null)
 
   // The parent is looked up by itself after a confirmation, and its name belongs to the search.
   const parentSeen = useRef(parentAt)
+  /** Counts what was read or saved, so that an older answer that comes late never replaces a newer one. */
+  const turn = useRef(0)
+  /** Shows what a save gave back; when something was read meanwhile, nobody knows which is newer, so it is read once more. */
+  const show = async (now: ScreenView, mine: number) => { if (mine === turn.current) setChanged(now); else await read(base) }
+  const read = async (from: string) => {
+    const mine = ++turn.current
+    const now = await api<ScreenView>(from)
+    if (now.ok && mine === turn.current) setChanged(now.data)
+    return now
+  }
   useEffect(() => {
     if (parentSeen.current === parentAt) return
     parentSeen.current = parentAt
-    setChanged(null)
-    reload()
-  }, [parentAt, reload])
+    void read(base)
+  }, [parentAt, base])
 
-  const view = changed ?? (load.state === 'ready' ? load.data : null)
+  const newest = changed ?? (load.state === 'ready' ? load.data : null)
+  // Someone confirmed another company meanwhile: its records must not stand under the old one.
+  const other = newest && newest.step !== step ? newest.step : null
+  useEffect(() => { if (other !== null) void onChanged() }, [other, onChanged])
+  const view = other === null ? newest : null
   if (!view) {
     return (
       <section aria-label="Public records">
@@ -54,12 +77,11 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
     setBusy(at); setFailed(null); setTold('')
     const res = await call()
     if (res.ok) { setBusy(null); return res.data }
-    setFailed({ at, error: res.error })
+    setFailed({ at, error: at === 'decide' && lost(res.status) ? `${res.error} It may have been recorded: look at “Decisions so far” before you try again.` : res.error })
     // Someone else changed it, or only the answer was lost: show what is there now.
-    if (res.status === 409 || res.status === 0 || res.status >= 500) {
-      const now = await api<ScreenView>(base)
-      if (now.ok) setChanged(now.data)
-      else if (now.status === 409) await onChanged()
+    if (res.status === 409 || lost(res.status)) {
+      const now = await read(base)
+      if (!now.ok && now.status === 409) await onChanged()
       reloadDecisions()
     }
     setBusy(null)
@@ -70,21 +92,45 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
   async function search(e: FormEvent) {
     e.preventDefault()
     const own = lines(typed)
+    const mine = ++turn.current
     const now = await run('search', () => api<ScreenView>(base, { method: 'POST', body: { step, names: !view!.ownNames && same(own, view!.names) ? null : own } }))
     if (!now) return
-    setChanged(now); setNames(null); setSaid({}); setTold('The public records were looked through.')
+    await show(now, mine); setNames(null); setSaid({}); setTold('The public records were looked through.')
     heading.current?.focus()
   }
 
   const rows: Row[] = view.result?.tests.flatMap((t) => t.records.map((r) => ({ ...r, test: t.test, id: idOf(t.test, r.record.key) }))) ?? []
   const steps = new Map(view.links.map((l) => [idOf(l.test, l.key), l]))
-  const open = rows.filter((r) => !r.relation && !said[r.id])
-  const answers = rows.filter((r) => said[r.id] && said[r.id] !== r.relation)
+  const seenOf = (r: Row) => `${view.search?.step}|${steps.get(r.id)?.step ?? 0}|${r.relation}|${r.record.why}|${r.record.title}`
+  const draft = (r: Row) => { const d = said[r.id]; return d && d.on === seenOf(r) && d.relation !== r.relation ? d.relation : null }
+  const answers = rows.filter((r) => draft(r))
+  const tooMany = lines(typed).length > MOST_NAMES
+  const past = decisions.state === 'ready' ? decisions.data : null
   async function saveRecords() {
+    const mine = ++turn.current
     const now = await run('records', () => api<ScreenView>(`${base}/records`, { method: 'PUT',
-      body: { step, records: answers.map((r) => ({ test: r.test, key: r.record.key, relation: said[r.id], seen: steps.get(r.id)?.step ?? 0 })) } }))
+      body: { step, search: view!.search!.step, records: answers.map((r) => ({ test: r.test, key: r.record.key, relation: draft(r), seen: steps.get(r.id)?.step ?? 0 })) } }))
     if (!now) return
-    setChanged(now); setSaid({}); setTold('Your answers were saved.')
+    await show(now, mine); setSaid({}); setTold('Your answers were saved.')
+  }
+  async function decide(body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) {
+    // After a lost answer the same one goes out again, so the server refuses it when the first did arrive.
+    const last = unsure.current ?? past?.[0]?.step ?? 0
+    const made = await run<Decision>('decide', async () => {
+      const res = await api<Decision>(`${base}/decisions`, { method: 'POST', body: { step, last, seen: view!.seen, ...body } })
+      const again = unsure.current !== null
+      unsure.current = res.ok || res.status === 409 ? null : unsure.current ?? (lost(res.status) ? last : null)
+      if (again && !res.ok && res.status === 409) return { ...res, error: 'Something changed since, and perhaps your decision was recorded: look at “Decisions so far” before you try again.' }
+      if (res.ok || !lost(res.status)) return res
+      const all = await api<Decision[]>(`${base}/decisions`) // perhaps only the answer was lost
+      const mine = all.ok && all.data.find((d) => d.step === last + 1 && d.choice === body.choice && d.note === body.note.trim() && d.decidedBy === me
+        && d.result.rules.every((r) => r.test || r.answer === body.answers[r.id])
+        && Object.keys(body.answers).every((id) => d.result.rules.some((r) => r.id === id)))
+      if (mine) unsure.current = null
+      return mine ? { ok: true, status: 200, data: mine } : res
+    })
+    if (made) { reloadDecisions(); setTold('Your decision was recorded.') }
+    return made !== null
   }
   const problem = (at: 'search' | 'records' | 'decide') => failed?.at === at && <p className="form-error" role="alert">{failed.error}</p>
 
@@ -98,8 +144,10 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
           <form className="card supplier-card supplier-names" aria-label="Look for records" onSubmit={(e) => void search(e)}>
             <label className="field">Names to search with, one on each line
               <textarea rows={Math.min(6, Math.max(3, lines(typed).length + 1))} value={typed} onChange={(e) => setNames(e.target.value)} readOnly={busy !== null} aria-describedby="names-hint" /></label>
-            <p className="form-hint" id="names-hint">Up to 6. Add the brand names it sells under: public records often use those and not the legal name.{parentAt ? '' : ' The parent was not looked up yet, so its name is missing here.'}</p>
-            <button type="submit" className="btn primary" aria-disabled={busy !== null} disabled={lines(typed).length === 0} onClick={(e) => { if (busy) e.preventDefault() }}>{busy === 'search' ? 'Looking…' : view.search ? 'Look again' : 'Look for records'}</button>
+            <p className="form-hint" id="names-hint">Up to {MOST_NAMES}. Add the brand names it sells under: public records often use those and not the legal name.{parentAt ? '' : ' The parent was not looked up yet, so its name is missing here.'}</p>
+            <button type="submit" className="btn primary" aria-disabled={busy !== null} disabled={lines(typed).length === 0 || tooMany || answers.length > 0} onClick={(e) => { if (busy) e.preventDefault() }}>{busy === 'search' ? 'Looking…' : view.search ? 'Look again' : 'Look for records'}</button>
+            {tooMany && <p className="form-hint" role="status">These are {lines(typed).length} names. Take out {lines(typed).length - MOST_NAMES}.</p>}
+            {answers.length > 0 && <p className="form-hint">Save or clear your answers about the possible records first.</p>}
             {busy === 'search' && <p className="form-hint" role="status">The sites are asked one question a second, so this can take up to two minutes.</p>}
             {problem('search')}
           </form>
@@ -108,8 +156,8 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
           <div className="empty">Nobody has looked for records yet.{editor ? '' : ' An analyst or admin can do it.'}</div>
         ) : (
           <>
-            <Tests result={view.result} copyDays={view.copyDays} links={view.links} />
-            <p className="form-hint">Looked up by {view.search.requestedBy}, {dateAndTime(view.search.requestedAt)}.{view.search.parentChecked ? '' : ' The parent was not known then, so its name was not searched.'} Companies with other names, such as subsidiaries, are not included.</p>
+            <Tests result={view.result} links={view.links} />
+            <p className="form-hint">Looked up by {view.search.requestedBy}, {dateAndTime(view.search.requestedAt)}.{view.search.parentChecked ? '' : ' The parent as it is known now was not part of this search. Look again to include it.'} Companies with other names, such as subsidiaries, are not included.</p>
           </>
         )}
       </section>
@@ -131,44 +179,42 @@ export function SupplierScreen({ base, step, editor, parentAt, onChanged }: Prop
               const by = steps.get(r.id)
               return (
                 <>
-                  {editor ? <Select size="sm" ariaLabel={`What it is about: ${r.record.title}`} placeholder="Not answered" disabled={busy !== null} value={said[r.id] ?? r.relation ?? ''}
-                    onChange={(v) => setSaid((s) => ({ ...s, [r.id]: v as Relation }))} options={(['Company', 'Parent', 'Neither'] as const).map((v) => ({ value: v, label: relationText[v] }))} />
+                  {editor ? <Select size="sm" ariaLabel={`What it is about: ${r.record.title}`} placeholder="Not answered" disabled={busy !== null} value={draft(r) ?? r.relation ?? ''}
+                    onChange={(v) => setSaid((s) => ({ ...s, [r.id]: { relation: v as Relation, on: seenOf(r) } }))} options={(['Company', 'Parent', 'Neither'] as const).map((v) => ({ value: v, label: relationText[v] }))} />
                     : r.relation ? relationText[r.relation] : 'Not answered'}
-                  {by && !(said[r.id] && said[r.id] !== r.relation) && <span className="cell-source">{by.decidedBy}, {dateAndTime(by.decidedAt)}</span>}
+                  {by && r.relation && !draft(r) && <span className="cell-source">{by.decidedBy}, {dateAndTime(by.decidedAt)}</span>}
                 </>
               )
             } },
-          ]} />
-          {editor && (
+          ]} footer={(visible) => {
+            const open = visible.filter((r) => !r.relation && !draft(r))
+            return editor && (
             <div className="cell-actions supplier-save">
               <button type="button" className="btn primary" aria-disabled={busy !== null || answers.length === 0} onClick={() => { if (!busy && answers.length) void saveRecords() }}>
                 {busy === 'records' ? 'Saving…' : answers.length === 0 ? 'Save answers' : `Save ${answers.length} ${answers.length === 1 ? 'answer' : 'answers'}`}
               </button>
-              {open.length > 0 && <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => { if (!busy) setSaid((s) => ({ ...s, ...Object.fromEntries(open.map((r) => [r.id, 'Neither' as const])) })) }}>Set the other {open.length} to “Neither”</button>}
+              {open.length > 0 && <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => { if (!busy) setSaid((s) => ({ ...s, ...Object.fromEntries(open.map((r) => [r.id, { relation: 'Neither' as const, on: seenOf(r) }])) })) }}>Set the other {open.length} {visible.length < rows.length ? 'shown here ' : ''}to “Neither”</button>}
+              {answers.length > 0 && <button type="button" className="btn" aria-disabled={busy !== null} onClick={() => { if (!busy) setSaid({}) }}>Clear unsaved answers</button>}
             </div>
-          )}
+            )
+          }} />
           {problem('records')}
         </section>
       )}
       {view.result && editor && (
-        <Decide key={view.seen} rules={view.result.rules} busy={busy === 'decide'} blocked={busy !== null} unsaved={answers.length > 0}
-          onDecide={async (body) => {
-            const made = await run('decide', () => api<Decision>(`${base}/decisions`, { method: 'POST', body: { step, seen: view.seen, ...body } }))
-            if (made) { reloadDecisions(); setTold('Your decision was recorded.') }
-            return made !== null
-          }}>{problem('decide')}</Decide>
+        <Decide key={view.seen} rules={view.result.rules} busy={busy === 'decide'} blocked={busy !== null || !past} unsaved={answers.length > 0} note={note} setNote={setNote} onDecide={decide}>{problem('decide')}</Decide>
       )}
-      <Decisions base={base} load={decisions} copyDays={view.copyDays} />
+      <Decisions base={base} load={decisions} onRetry={reloadDecisions} />
     </>
   )
 }
 
-function Tests({ result, copyDays, links = [], label = 'What the sources say' }: { result: ScreenResult; copyDays: number; links?: ScreenView['links']; label?: string }) {
+function Tests({ result, links = [], label = 'What the sources say' }: { result: ScreenResult; links?: ScreenView['links']; label?: string }) {
   return (
     <DataTable label={label} rows={result.tests} rowKey={(t) => t.test} tools={false} columns={[
       { key: 'test', header: 'Source', width: '200px', cell: (t) => testName[t.test] },
       { key: 'state', header: 'Result', width: '150px', cell: (t) => <StatePill state={t.state} /> },
-      { key: 'more', header: 'What this rests on', cell: (t) => <Reasons test={t} copyDays={copyDays} links={links} /> },
+      { key: 'more', header: 'What this rests on', cell: (t) => <Reasons test={t} copyDays={result.copyDays} links={links} /> },
       { key: 'names', header: 'Names searched', cell: (t) => <span className="cell-words">{t.names.length ? t.names.join(', ') : 'None'}</span> },
       { key: 'source', header: 'Looked at', width: '210px', cell: (t) => t.sources.map((s) => (
         <span className="source-line" key={s.name}>{s.lookedAt ? dateAndTime(s.lookedAt) : 'Never'}
@@ -193,11 +239,10 @@ function Reasons({ test: t, copyDays, links }: { test: TestResult; copyDays: num
   return <ul className="plain-list cell-words">{said.map((s) => <li key={s}>{s}</li>)}</ul>
 }
 
-type DecideProps = { rules: RuleResult[]; busy: boolean; blocked: boolean; unsaved: boolean; onDecide: (body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) => Promise<boolean>; children: ReactNode }
+type DecideProps = { rules: RuleResult[]; busy: boolean; blocked: boolean; unsaved: boolean; note: string; setNote: (note: string) => void; onDecide: (body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) => Promise<boolean>; children: ReactNode }
 
-function Decide({ rules, busy, blocked, unsaved, onDecide, children }: DecideProps) {
+function Decide({ rules, busy, blocked, unsaved, note, setNote, onDecide, children }: DecideProps) {
   const [choice, setChoice] = useState<Choice | null>(null)
-  const [note, setNote] = useState('')
   const [answers, setAnswers] = useState<Record<string, RuleAnswer>>({})
   const missing = rules.some((r) => !r.test && !answers[r.id])
   const ready = choice !== null && note.trim() !== '' && !missing && !unsaved
@@ -234,7 +279,7 @@ function Decide({ rules, busy, blocked, unsaved, onDecide, children }: DecidePro
   )
 }
 
-function Decisions({ base, load, copyDays }: { base: string; load: ReturnType<typeof useLoad<Decision[]>>[0]; copyDays: number }) {
+function Decisions({ base, load, onRetry }: { base: string; load: ReturnType<typeof useLoad<Decision[]>>[0]; onRetry: () => void }) {
   const [checked, setChecked] = useState<Record<string, string>>({})
   async function check(id: string) {
     setChecked((c) => ({ ...c, [id]: 'Checking…' }))
@@ -243,7 +288,9 @@ function Decisions({ base, load, copyDays }: { base: string; load: ReturnType<ty
       : `Not the same any more: ${res.data.parts.filter((p) => !p.same).map((p) => p.name.toLowerCase()).join(', ')}.` }))
   }
   if (load.state === 'loading') return null
-  if (load.state === 'error') return <p className="form-error" role="alert">{load.error}</p>
+  if (load.state === 'error') {
+    return <div className="cell-actions"><p className="form-error" role="alert">The earlier decisions could not be read, so a new one cannot be recorded yet. {load.error}</p><button type="button" className="btn small" onClick={onRetry}>Try again</button></div>
+  }
   if (load.data.length === 0) return null
   return (
     <section aria-label="Decisions so far">
@@ -251,7 +298,7 @@ function Decisions({ base, load, copyDays }: { base: string; load: ReturnType<ty
       <DataTable label="Decisions so far" rows={load.data} rowKey={(d) => d.id} tools={false} expandLabel={(d) => `Show what the decision of ${dateAndTime(d.decidedAt)} rests on`} expand={(d) => (
         <>
           <p className="form-hint">About {d.result.legalName}, {d.result.companyNumber}, as the sources were then.</p>
-          <Tests result={d.result} copyDays={copyDays} label="What the sources said then" />
+          <Tests result={d.result} label="What the sources said then" />
           {d.result.rules.length > 0 && <ul className="plain-list cell-words">{d.result.rules.map((r) => <li key={r.id}>{r.text} {r.test ? `(${testName[r.test]}: ${r.fact && stateText[r.fact]})` : `(your answer: ${r.answer && answerText[r.answer]})`}</li>)}</ul>}
         </>
       )} columns={[

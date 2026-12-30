@@ -14,17 +14,18 @@ export type TestResult = {
   records: { record: FoundRecord; relation: Relation | null }[]; noLongerListed: string[]; informal: { words: string; count: number }[]
 }
 export type RuleResult = { id: string; text: string; test: Test | null; fact: State | null; answer: RuleAnswer | null }
-export type ScreenResult = { version: string; companyNumber: string; legalName: string; parentName: string | null; tests: TestResult[]; rules: RuleResult[] }
+export type ScreenResult = { version: string; companyNumber: string; legalName: string; parentName: string | null; copyDays: number; tests: TestResult[]; rules: RuleResult[] }
 export type Rule = { id: string; text: string; test: Test | null; createdBy: string; createdAt: string }
 export type RecordLink = { test: Test; key: string; title: string; relation: Relation; step: number; decidedBy: string; decidedAt: string }
 /** `ownNames`: a person wrote the names. `seen` is the fingerprint of the result: it goes back with a decision, so nobody decides on something they have not seen. */
 export type ScreenView = {
-  step: number; copyDays: number; names: string[]; ownNames: boolean; rules: Rule[]
+  step: number; names: string[]; ownNames: boolean; rules: Rule[]
   search: { step: number; requestedBy: string; requestedAt: string; parentChecked: boolean } | null
   result: ScreenResult | null; seen: string | null; links: RecordLink[]
 }
+export const MOST_NAMES = 6
 export type Choice = 'GoAhead' | 'LookCloser' | 'DoNotUse'
-export type Decision = { id: string; choice: Choice; note: string; decidedBy: string; decidedAt: string; result: ScreenResult; seal: string }
+export type Decision = { id: string; step: number; choice: Choice; note: string; decidedBy: string; decidedAt: string; result: ScreenResult; seal: string }
 export type Replay = { same: boolean; parts: { name: string; same: boolean }[] }
 
 export const testName: Record<Test, string> = {
@@ -51,6 +52,6 @@ export function gapText(gap: Gap, copyDays: number): string {
     case 'NoAnswer': return `The site gave no answer${quoted(gap.about)}.`
     case 'Unreadable': return `The site’s answer${quoted(gap.about)} could not be read.`
     case 'TooMany': return gap.about ? `The site has more${quoted(gap.about)} than it shows at once.` : 'More records fit these names than are shown here. Search with more of the name.'
-    case 'NoName': return 'There is no name to search with.'
+    case 'NoName': return gap.about ? `The name “${gap.about}” cannot be searched: these sources use Latin letters. Write it the way it is spelled in English.` : 'There is no name to search with.'
   }
 }

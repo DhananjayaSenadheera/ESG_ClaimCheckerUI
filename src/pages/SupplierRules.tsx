@@ -39,9 +39,9 @@ export function SupplierRules({ editor }: { editor: boolean }) {
       <p className="form-hint">Your own reasons not to use a supplier, or to look closer, in your words. You see them beside the facts when you decide about a supplier. The app never says whether one applies.</p>
       {editor && (
         <form className="card inline-form" onSubmit={(e) => void add(e)} aria-label="Add a rule">
-          <label className="field grow">Rule<input value={text} onChange={(e) => setText(e.target.value)} required minLength={3} maxLength={300} placeholder="For example: We do not buy from makers of tobacco products." /></label>
+          <label className="field grow">Rule<input value={text} onChange={(e) => setText(e.target.value)} readOnly={busy !== null} required minLength={3} maxLength={300} placeholder="For example: We do not buy from makers of tobacco products." /></label>
           <div className="field"><span id="rule-test">Show it beside</span>
-            <Select labelledBy="rule-test" value={test} onChange={(v) => setTest(v as Test | '')} options={[{ value: '', label: 'No test: we answer it ourselves' }, ...TESTS.map((t) => ({ value: t, label: testName[t] }))]} /></div>
+            <Select labelledBy="rule-test" disabled={busy !== null} value={test} onChange={(v) => setTest(v as Test | '')} options={[{ value: '', label: 'No test: we answer it ourselves' }, ...TESTS.map((t) => ({ value: t, label: testName[t] }))]} /></div>
           <button type="submit" className="btn primary" disabled={busy !== null || text.trim().length < 3}>{busy === 'add' ? 'Adding…' : 'Add rule'}</button>
         </form>
       )}
