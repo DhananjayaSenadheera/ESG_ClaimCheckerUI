@@ -888,9 +888,10 @@ section[aria-label='Which company is it?'] > .form-hint { overflow-wrap: anywher
 /* A table whose rows are cards on a phone. */
 @media (max-width: 640px) {
   .dt-cards .dt-scroll { max-height: none; }
-  .dt-cards .dt thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .dt-cards .dt thead .dt-filters { display: none; }
-  .dt-cards .dt, .dt-cards .dt tbody { display: block; }
+  .dt-cards .dt thead tr:not(.dt-filters), .dt-cards .dt thead td:empty { display: none; }
+  .dt-cards .dt, .dt-cards .dt thead, .dt-cards .dt tbody { display: block; }
+  .dt-cards .dt thead tr.dt-filters { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line-strong); }
+  .dt-cards .dt thead tr.dt-filters td { position: static; flex: 1; min-width: 0; border: 0; padding: 0; }
   .dt-cards .dt tbody tr { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; border-bottom: 1px solid var(--line-strong); }
   .dt-cards .dt tbody tr:last-child { border-bottom: 0; }
   .dt-cards .dt tbody td { border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }

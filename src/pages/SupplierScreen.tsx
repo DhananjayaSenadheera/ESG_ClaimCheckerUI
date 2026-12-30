@@ -26,6 +26,16 @@ const partOf = (name: string, whole: string) => { const all = new Set(wordsOf(wh
 type Draft = { relation: Relation; on: string }
 const lost = (status: number) => status === 0 || status >= 500
 
+/** The browser asks before the page is closed or loaded again. */
+function useAskBeforeLeaving(unsaved: boolean) {
+  useEffect(() => {
+    if (!unsaved) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [unsaved])
+}
+
 type Props = { base: string; step: number; editor: boolean; legalName: string; parentAt?: string; onChanged: () => Promise<unknown> }
 
 /** What public records say about a confirmed supplier, and what the customer decided. Never a score, a colour or a suggestion. */
@@ -69,12 +79,7 @@ export function SupplierScreen({ base, step, editor, legalName, parentAt, onChan
   useEffect(() => { if (other !== null) void onChanged() }, [other, onChanged])
   const view = other === null ? newest : null
   const unsaved = note.trim() !== '' || names !== null || Object.keys(said).length > 0
-  useEffect(() => {
-    if (!unsaved) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault() // the browser asks before the page is closed or loaded again
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [unsaved])
+  useAskBeforeLeaving(unsaved)
   if (!view) {
     return (
       <section aria-label="Public records">
@@ -175,7 +180,7 @@ export function SupplierScreen({ base, step, editor, legalName, parentAt, onChan
           <div className="empty">Nobody has looked for records yet.{editor ? '' : ' An analyst or admin can do it.'}</div>
         ) : (
           <>
-            <Tests result={view.result} links={view.links} />
+            <Tests result={view.result} links={view.links} editor={editor} />
             <p className="form-hint">Looked up by {view.search.requestedBy}, {dateAndTime(view.search.requestedAt)}.{view.search.parentChecked ? '' : ' The parent as it is known now was not part of this search. Look again to include it.'} Companies with other names, such as subsidiaries, are not included.</p>
           </>
         )}
@@ -221,19 +226,19 @@ export function SupplierScreen({ base, step, editor, legalName, parentAt, onChan
         </section>
       )}
       {view.result && editor && (
-        <Decide key={view.seen} rules={view.result.rules} busy={busy === 'decide'} blocked={busy !== null || !past} unsaved={answers.length > 0} waiting={rows.filter((r) => !r.relation).length} note={note} setNote={setNote} onDecide={decide}>{problem('decide')}</Decide>
+        <Decide key={view.seen} rules={view.result.rules} busy={busy === 'decide'} blocked={busy !== null || !past} unsaved={answers.length > 0} oldParent={!!parentAt && !view.search?.parentChecked} waiting={rows.filter((r) => !r.relation).length} note={note} setNote={setNote} onDecide={decide}>{problem('decide')}</Decide>
       )}
       <Decisions base={base} load={decisions} onRetry={reloadDecisions} />
     </>
   )
 }
 
-function Tests({ result, links = [], label = 'What the sources say' }: { result: ScreenResult; links?: ScreenView['links']; label?: string }) {
+function Tests({ result, links = [], editor = false, label = 'What the sources say' }: { result: ScreenResult; links?: ScreenView['links']; editor?: boolean; label?: string }) {
   return (
     <DataTable label={label} rows={result.tests} rowKey={(t) => t.test} tools={false} cards columns={[
       { key: 'test', header: 'Source', width: '200px', cell: (t) => testName[t.test] },
       { key: 'state', header: 'Result', width: '150px', cell: (t) => <StatePill state={t.state} /> },
-      { key: 'more', header: 'What this rests on', cell: (t) => <Reasons test={t} copyDays={result.copyDays} links={links} /> },
+      { key: 'more', header: 'What this rests on', cell: (t) => <Reasons test={t} copyDays={result.copyDays} links={links} editor={editor} /> },
       { key: 'names', header: 'Names searched', cell: (t) => <span className="cell-words">{t.names.length ? t.names.join(', ') : 'None'}</span> },
       { key: 'source', header: 'Looked at', width: '210px', cell: (t) => t.sources.map((s) => (
         <span className="source-line" key={s.name}>{s.lookedAt ? dateAndTime(s.lookedAt) : 'Never'}
@@ -243,7 +248,7 @@ function Tests({ result, links = [], label = 'What the sources say' }: { result:
   )
 }
 
-function Reasons({ test: t, copyDays, links }: { test: TestResult; copyDays: number; links: ScreenView['links'] }) {
+function Reasons({ test: t, copyDays, links, editor }: { test: TestResult; copyDays: number; links: ScreenView['links']; editor: boolean }) {
   const about = (relation: Relation) => t.records.filter((r) => r.relation === relation).map((r) => r.record.title)
   const [own, parent] = [about('Company'), about('Parent')]
   const said = [
@@ -251,20 +256,21 @@ function Reasons({ test: t, copyDays, links }: { test: TestResult; copyDays: num
     ...(parent.length ? [`About its parent: ${parent.join('; ')}.`] : []),
     ...t.gaps.map((g) => gapText(g, copyDays)),
     ...(t.waiting ? [`${t.waiting} possible ${t.waiting === 1 ? 'record waits' : 'records wait'} for an answer.`] : []),
-    ...t.noLongerListed.map((key) => `Confirmed earlier, but not found by this search: ${links.find((l) => l.test === t.test && l.key === key)?.title ?? key}. Search with more names, or say below that it is about neither.`),
+    ...t.noLongerListed.map((key) => `Confirmed earlier, but not found by this search: ${links.find((l) => l.test === t.test && l.key === key)?.title ?? key}.${editor ? ' Search with more names, or say below that it is about neither.' : ''}`),
   ]
   if (said.length === 0) said.push(t.records.length ? 'A person said that none of the possible records is about this company or its parent.' : 'Nothing fits these names.')
   return <ul className="plain-list cell-words">{said.map((s) => <li key={s}>{s}</li>)}</ul>
 }
 
-type DecideProps = { rules: RuleResult[]; busy: boolean; blocked: boolean; unsaved: boolean; waiting: number; note: string; setNote: (note: string) => void; onDecide: (body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) => Promise<boolean>; children: ReactNode }
+type DecideProps = { rules: RuleResult[]; busy: boolean; blocked: boolean; unsaved: boolean; oldParent: boolean; waiting: number; note: string; setNote: (note: string) => void; onDecide: (body: { choice: Choice; note: string; answers: Record<string, RuleAnswer> }) => Promise<boolean>; children: ReactNode }
 
-function Decide({ rules, busy, blocked, unsaved, waiting, note, setNote, onDecide, children }: DecideProps) {
+function Decide({ rules, busy, blocked, unsaved, oldParent, waiting, note, setNote, onDecide, children }: DecideProps) {
   const [choice, setChoice] = useState<Choice | null>(null)
   const [answers, setAnswers] = useState<Record<string, RuleAnswer>>({})
   const heading = useRef<HTMLHeadingElement>(null)
   const missing = rules.some((r) => !r.test && !answers[r.id])
-  const ready = choice !== null && note.trim() !== '' && !missing && !unsaved
+  const ready = choice !== null && note.trim() !== '' && !missing && !unsaved && !oldParent
+  useAskBeforeLeaving(choice !== null || Object.keys(answers).length > 0)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -291,8 +297,8 @@ function Decide({ rules, busy, blocked, unsaved, waiting, note, setNote, onDecid
         </fieldset>
         <label className="field">Why?<textarea rows={3} maxLength={2000} value={note} readOnly={blocked} onChange={(e) => setNote(e.target.value)} /></label>
         <button type="submit" className="btn primary" aria-disabled={blocked} disabled={!ready}>{busy ? 'Recording…' : 'Record decision'}</button>
-        {unsaved ? <p className="form-hint">Save your answers about the possible records first.</p> : missing && <p className="form-hint">Say for each of your own rules whether it applies. “Not known” is an answer too.</p>}
-        {!unsaved && !missing && !ready && <p className="form-hint">Choose what you decided and write why.</p>}
+        {oldParent ? <p className="form-hint">The parent was looked up after the last search. Look for records again first.</p> : unsaved ? <p className="form-hint">Save your answers about the possible records first.</p> : missing && <p className="form-hint">Say for each of your own rules whether it applies. “Not known” is an answer too.</p>}
+        {!oldParent && !unsaved && !missing && !ready && <p className="form-hint">Choose what you decided and write why.</p>}
         {waiting > 0 && <p className="form-hint">{waiting} possible {waiting === 1 ? 'record is' : 'records are'} not answered yet. You can still record a decision; it keeps that they were open.</p>}
         {children}
       </form>

@@ -110,6 +110,14 @@ describe('public records of a supplier', () => {
     expect(screen.getByText(/^None of these names is part of the registered name, HAZEL KNITWEAR LIMITED/)).toBeInTheDocument()
   })
 
+  it('wants a new search before a decision when the parent was looked up after the last one', async () => {
+    open(['Analyst'], { [`GET ${P}`]: () => json(200, { ...looked, search: { ...looked.search!, parentChecked: false } }) })
+    await userEvent.click(await screen.findByRole('radio', { name: 'Look closer' }))
+    await userEvent.type(screen.getByLabelText('Why?'), 'Because.')
+    expect(screen.getByRole('button', { name: 'Record decision' })).toBeDisabled()
+    expect(screen.getByText(/^The parent was looked up after the last search/)).toBeInTheDocument()
+  })
+
   it('lets a viewer read and nothing else', async () => {
     open(['Viewer'], {})
     await screen.findByRole('table', { name: 'Possible records' })
@@ -201,6 +209,8 @@ describe('public records of a supplier', () => {
     expect(leaves()).toBe(false)
     await userEvent.clear(why)
     expect(leaves()).toBe(true)
+    await userEvent.click(screen.getByRole('radio', { name: 'Look closer' }))
+    expect(leaves()).toBe(false)
   })
 
   it('says when there are too many names', async () => {
