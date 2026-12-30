@@ -22,6 +22,8 @@ const RuleSets = pageFile(() => import('./pages/RuleSets').then((m) => m.RuleSet
 const Settings = pageFile(() => import('./pages/Settings').then((m) => m.Settings))
 const SignIn = pageFile(() => import('./pages/SignIn').then((m) => m.SignIn))
 const SignOff = pageFile(() => import('./pages/SignOff').then((m) => m.SignOff))
+const SupplierPage = pageFile(() => import('./pages/SupplierPage').then((m) => m.SupplierPage))
+const Suppliers = pageFile(() => import('./pages/Suppliers').then((m) => m.Suppliers))
 
 /** A signed-in page in the app frame. The key gives each page its own loader, so one that failed does not block the next. */
 const page = (title: string, children: ReactNode, wide = false) => (
@@ -37,6 +39,8 @@ export default function App() {
       <Route path="/companies" element={page('Companies', <Companies />)} />
       <Route path="/companies/:id" element={page('Company', <CompanyPage />)} />
       {features.esgScore && <Route path="/companies/:id/esg" element={page('ESG score', <CompanyEsg />)} />}
+      <Route path="/suppliers" element={page('Suppliers', <Suppliers />)} />
+      <Route path="/suppliers/:id" element={page('Supplier', <SupplierPage />)} />
       <Route path="/label-check/:id?" element={page('Label check', <LabelCheck />)} />
       <Route path="/checks" element={page('Checks', <Checks />)} />
       <Route path="/compare" element={page('Compare', <Compare />)} />

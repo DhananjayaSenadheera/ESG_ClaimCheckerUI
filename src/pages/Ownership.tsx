@@ -1,4 +1,5 @@
 import { useLoad } from '../api/companies'
+import { gleifRecord } from '../api/suppliers'
 import { BoundaryWarning } from './BoundaryWarning'
 
 type OwnershipView = {
@@ -6,8 +7,6 @@ type OwnershipView = {
   lei: string | null; legalName: string | null; entityStatus: string | null
   parentLei: string | null; parentName: string | null; parentCountry: string | null; sameName: boolean
 }
-
-const gleifRecord = (lei: string) => `https://search.gleif.org/#/record/${encodeURIComponent(lei)}`
 
 /**
  * Who owns a registry account holder, from GLEIF (the global company ID register): its group parent, and whether that

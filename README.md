@@ -19,6 +19,10 @@ The top bar shows whether the API is reachable.
 
 `/label-check` checks the green claims on a clothing label: pasted words, a product page link or a picture. A picture can be chosen with the button or dropped anywhere on the form; a file dropped beside the form does nothing. A picture is drawn again in the browser before it is sent (upright, smaller, without the place and camera data in the file). The server keeps no picture, so after a reload the page shows the words that were read. The lines between the label and the answers flow from the claim to its answer and can be stopped. They are decoration: without them, on small screens for example, the numbers join the two.
 
+## Suppliers
+
+`/suppliers` lists the companies the customer buys from, apart from their own companies. When an analyst or admin opens one that is not confirmed yet, the app looks its name up in Companies House and suggests companies. Nothing counts as confirmed until they pick one. After that the page shows its legal name, number and status from Companies House and its parent from GLEIF, each with the date it was checked. When a register gives no answer, or no key is set up, the page says "Not checked" with the reason, never that nothing was found. A wrong choice can be taken back, and both registers can be asked again. When someone else changed the supplier meanwhile, the page says so and shows what is there now. Suppliers do not get a score.
+
 ## Docker
 
 `Dockerfile` builds the app and serves it with nginx (non-root, port 8080). nginx forwards `/api` and `/health` to the `api` container and allows 50 MB uploads. The stack that runs it lives in the API repo: `deploy/local/docker-compose.yml`, at http://localhost:8088.
@@ -26,9 +30,11 @@ The top bar shows whether the API is reachable.
 ## Checks
 
 ```bash
+npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run size # after a build
 ```
 
 ## Stack

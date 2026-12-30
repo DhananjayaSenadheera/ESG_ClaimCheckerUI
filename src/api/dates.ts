@@ -9,3 +9,6 @@ export function formatRulingDate(raw: string | null | undefined): string {
   const d = iso ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])) : words ? new Date(raw) : null
   return !d || Number.isNaN(d.getTime()) ? raw : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/** A moment, as the day and the time here. */
+export const dateAndTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
